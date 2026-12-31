@@ -1,12 +1,14 @@
 using System.Drawing;
 using MagangLog.Desktop.Models;
 using MagangLog.Desktop.Services;
+using MagangLog.Desktop.Theme;
 
 namespace MagangLog.Desktop.Controls;
 
 /// <summary>
 /// Monthly visual calendar panel for Kemnaker Monev compliance monitoring,
-/// with 7-column weekday matrix (Mon-Sun), status color coding, and month navigation.
+/// with 7-column weekday matrix (Mon-Sun), muted AppTheme semantic status tints,
+/// explicit Loading/Loaded/Error states, and accessible month navigation.
 /// </summary>
 public class CalendarPanel : Panel
 {
@@ -16,10 +18,14 @@ public class CalendarPanel : Panel
     public int CurrentMonth { get; private set; }
     public MonthCalendarResponse? CurrentData { get; private set; }
     public List<CalendarDayCellModel[]> CurrentMatrix { get; private set; } = new();
+    public PanelLoadState CurrentState { get; private set; } = PanelLoadState.Loaded;
+    public bool IsLoading => CurrentState == PanelLoadState.Loading;
+    public bool HasError => CurrentState == PanelLoadState.Error;
 
     public Button PrevMonthButton { get; }
     public Button NextMonthButton { get; }
     public Label MonthTitleLabel { get; }
+    public Label StatusMessageLabel { get; }
     public DataGridView CalendarGrid { get; }
 
     public event Action<CalendarDayCellModel>? OnDaySelected;
@@ -30,17 +36,17 @@ public class CalendarPanel : Panel
         _apiClient = apiClient ?? new BackendApiClient();
 
         Dock = DockStyle.Fill;
-        BackColor = Color.White;
-        Padding = new Padding(16, 8, 16, 8);
+        BackColor = AppTheme.Surface;
+        Padding = new Padding(AppTheme.SpaceLg, AppTheme.SpaceSm, AppTheme.SpaceLg, AppTheme.SpaceSm);
 
-        // Header Panel (Nav buttons, month title, and status legends)
-        var headerTextHeight = TextRenderer.MeasureText("Kalender", new Font("Segoe UI", 10.5f, FontStyle.Bold)).Height;
+        // Header Panel (Nav buttons, month title, and semantic status legends)
+        var headerTextHeight = TextRenderer.MeasureText("Kalender", AppTheme.SectionHeading).Height;
         var headerPanel = new Panel
         {
             Dock = DockStyle.Top,
-            Height = Math.Max(38, headerTextHeight + 14),
-            BackColor = Color.White,
-            Padding = new Padding(0, 0, 0, 4)
+            Height = Math.Max(36, headerTextHeight + 12),
+            BackColor = AppTheme.Surface,
+            Padding = new Padding(0, 0, 0, AppTheme.SpaceXs)
         };
 
         var navFlow = new FlowLayoutPanel
@@ -49,64 +55,55 @@ public class CalendarPanel : Panel
             FlowDirection = FlowDirection.LeftToRight,
             AutoSize = true,
             BackColor = Color.Transparent,
-            WrapContents = false
+            WrapContents = false,
+            Margin = Padding.Empty
         };
 
         var lblCalendarTitle = new Label
         {
-            Text = "Kalender Monev Kemnaker",
-            Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(15, 23, 42),
+            Text = "Kalender Monev",
+            Font = AppTheme.SectionHeading,
+            ForeColor = AppTheme.InkPrimary,
             AutoSize = true,
             TextAlign = ContentAlignment.MiddleLeft,
-            Margin = new Padding(0, 4, 16, 0)
+            Margin = new Padding(0, 4, AppTheme.SpaceMd, 0)
         };
         navFlow.Controls.Add(lblCalendarTitle);
 
         PrevMonthButton = new Button
         {
-            Text = "◀",
-            Width = 32,
+            Text = "<",
+            Width = 30,
             Height = 26,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-            BackColor = Color.FromArgb(241, 245, 249),
-            ForeColor = Color.FromArgb(30, 41, 59),
-            Cursor = Cursors.Hand,
-            Margin = new Padding(0, 2, 4, 0)
+            Margin = new Padding(0, 2, AppTheme.SpaceXs, 0)
         };
-        PrevMonthButton.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
-        PrevMonthButton.Click += async (s, e) => await NavigatePrevMonthAsync();
+        AppTheme.StyleIconButton(PrevMonthButton, "Bulan sebelumnya");
+        PrevMonthButton.Click += async (_, _) => await NavigatePrevMonthAsync();
         navFlow.Controls.Add(PrevMonthButton);
 
         MonthTitleLabel = new Label
         {
             Text = "Oktober 2026",
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(15, 23, 42),
+            Font = AppTheme.CardTitle,
+            ForeColor = AppTheme.InkPrimary,
             AutoSize = true,
             TextAlign = ContentAlignment.MiddleCenter,
-            Margin = new Padding(4, 5, 4, 0)
+            Margin = new Padding(AppTheme.SpaceXs, 5, AppTheme.SpaceXs, 0)
         };
         navFlow.Controls.Add(MonthTitleLabel);
 
         NextMonthButton = new Button
         {
-            Text = "▶",
-            Width = 32,
+            Text = ">",
+            Width = 30,
             Height = 26,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-            BackColor = Color.FromArgb(241, 245, 249),
-            ForeColor = Color.FromArgb(30, 41, 59),
-            Cursor = Cursors.Hand,
-            Margin = new Padding(4, 2, 0, 0)
+            Margin = new Padding(AppTheme.SpaceXs, 2, 0, 0)
         };
-        NextMonthButton.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
-        NextMonthButton.Click += async (s, e) => await NavigateNextMonthAsync();
+        AppTheme.StyleIconButton(NextMonthButton, "Bulan berikutnya");
+        NextMonthButton.Click += async (_, _) => await NavigateNextMonthAsync();
         navFlow.Controls.Add(NextMonthButton);
 
-        // Legend Flow (Right side)
+        // Compact semantic legend pills (zero decorative emojis, fits cleanly at 800px)
         var legendFlow = new FlowLayoutPanel
         {
             Dock = DockStyle.Right,
@@ -114,16 +111,27 @@ public class CalendarPanel : Panel
             AutoSize = true,
             BackColor = Color.Transparent,
             WrapContents = false,
-            Margin = new Padding(0, 4, 0, 0)
+            Margin = new Padding(0, 3, 0, 0)
         };
-        legendFlow.Controls.Add(CreateLegendBadge("🟢 Terkirim", Color.FromArgb(22, 101, 52)));
-        legendFlow.Controls.Add(CreateLegendBadge("🟡 Perlu Input", Color.FromArgb(133, 77, 14)));
-        legendFlow.Controls.Add(CreateLegendBadge("⚪ Libur", Color.FromArgb(71, 85, 105)));
-        legendFlow.Controls.Add(CreateLegendBadge("🔴 Terkunci", Color.FromArgb(153, 27, 27)));
+        legendFlow.Controls.Add(CreateLegendPill("Terkirim", AppTheme.Success));
+        legendFlow.Controls.Add(CreateLegendPill("Perlu Catatan", AppTheme.Warning));
+        legendFlow.Controls.Add(CreateLegendPill("Libur", AppTheme.Neutral));
+        legendFlow.Controls.Add(CreateLegendPill("Terkunci", AppTheme.Danger));
 
         headerPanel.Controls.Add(navFlow);
         headerPanel.Controls.Add(legendFlow);
         Controls.Add(headerPanel);
+
+        // Explicit Loading / Error State Banner (hidden when Loaded)
+        StatusMessageLabel = new Label
+        {
+            Dock = DockStyle.Top,
+            Height = 24,
+            Font = AppTheme.CaptionBold,
+            TextAlign = ContentAlignment.MiddleCenter,
+            Visible = false
+        };
+        Controls.Add(StatusMessageLabel);
 
         // Calendar DataGridView
         CalendarGrid = new DataGridView
@@ -137,21 +145,22 @@ public class CalendarPanel : Panel
             RowHeadersVisible = false,
             SelectionMode = DataGridViewSelectionMode.CellSelect,
             MultiSelect = false,
-            BackgroundColor = Color.White,
+            BackgroundColor = AppTheme.Surface,
+            GridColor = AppTheme.Border,
             BorderStyle = BorderStyle.None,
             AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
             EnableHeadersVisualStyles = false
         };
 
-        var colHeaderFont = new Font("Segoe UI", 9f, FontStyle.Bold);
+        var colHeaderFont = AppTheme.CaptionBold;
         CalendarGrid.ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle
         {
             Alignment = DataGridViewContentAlignment.MiddleCenter,
-            BackColor = Color.FromArgb(241, 245, 249),
-            ForeColor = Color.FromArgb(51, 65, 85),
+            BackColor = AppTheme.SurfaceSubtle,
+            ForeColor = AppTheme.InkSecondary,
             Font = colHeaderFont,
-            SelectionBackColor = Color.FromArgb(241, 245, 249),
-            SelectionForeColor = Color.FromArgb(51, 65, 85)
+            SelectionBackColor = AppTheme.SurfaceSubtle,
+            SelectionForeColor = AppTheme.InkSecondary
         };
         CalendarGrid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
         CalendarGrid.ColumnHeadersHeight = Math.Max(
@@ -169,21 +178,24 @@ public class CalendarPanel : Panel
                 DefaultCellStyle = new DataGridViewCellStyle
                 {
                     Alignment = DataGridViewContentAlignment.MiddleCenter,
-                    Font = new Font("Segoe UI", 9f, FontStyle.Regular),
-                    SelectionBackColor = Color.FromArgb(219, 234, 254),
-                    SelectionForeColor = Color.FromArgb(15, 23, 42)
+                    Font = AppTheme.BodyCompact,
+                    SelectionBackColor = AppTheme.NavySoftBg,
+                    SelectionForeColor = AppTheme.NavyPrimary
                 }
             };
             CalendarGrid.Columns.Add(col);
         }
 
         CalendarGrid.CellFormatting += OnCellFormatting;
+        CalendarGrid.CellPainting += OnCellPainting;
+        CalendarGrid.CellMouseMove += OnCellMouseMove;
         CalendarGrid.CellClick += OnCellClick;
         CalendarGrid.CellDoubleClick += OnCellClick;
         CalendarGrid.SizeChanged += (_, _) => FitCalendarRows();
 
         Controls.Add(CalendarGrid);
-        // Ensure Fill grid docks below headerPanel instead of underneath it.
+        // Ensure Fill grid docks below headerPanel and StatusMessageLabel.
+        StatusMessageLabel.BringToFront();
         CalendarGrid.BringToFront();
 
         // Initialize with current month
@@ -196,7 +208,7 @@ public class CalendarPanel : Panel
     /// </summary>
     public int GetPreferredHeight(int rows = 6)
     {
-        var headerHeight = Controls.OfType<Panel>().FirstOrDefault(p => p.Dock == DockStyle.Top)?.Height ?? 38;
+        var headerHeight = Controls.OfType<Panel>().FirstOrDefault(p => p.Dock == DockStyle.Top)?.Height ?? 36;
         var minRowHeight = GetMinimumRowHeight();
         return Padding.Vertical + headerHeight + CalendarGrid.ColumnHeadersHeight + (Math.Max(1, rows) * minRowHeight) + 6;
     }
@@ -229,23 +241,72 @@ public class CalendarPanel : Panel
         }
     }
 
-    private static Label CreateLegendBadge(string text, Color color)
+    private static Label CreateLegendPill(string text, StatusColorPair palette)
     {
         return new Label
         {
             Text = text,
-            Font = new Font("Segoe UI", 8.25f, FontStyle.Regular),
-            ForeColor = color,
+            Font = AppTheme.CaptionBold,
+            ForeColor = palette.Ink,
+            BackColor = palette.Background,
             AutoSize = true,
-            Margin = new Padding(6, 6, 4, 0)
+            Padding = new Padding(6, 2, 6, 2),
+            Margin = new Padding(AppTheme.SpaceXs, 2, 0, 0)
         };
     }
 
+    public void SetLoading(bool isLoading)
+    {
+        if (isLoading)
+        {
+            CurrentState = PanelLoadState.Loading;
+            StatusMessageLabel.Text = "Memuat kalender bulan ini...";
+            StatusMessageLabel.BackColor = AppTheme.Info.Background;
+            StatusMessageLabel.ForeColor = AppTheme.Info.Ink;
+            StatusMessageLabel.Visible = true;
+            PrevMonthButton.Enabled = false;
+            NextMonthButton.Enabled = false;
+        }
+        else
+        {
+            if (CurrentState == PanelLoadState.Loading)
+            {
+                CurrentState = PanelLoadState.Loaded;
+            }
+            StatusMessageLabel.Visible = false;
+            PrevMonthButton.Enabled = true;
+            NextMonthButton.Enabled = true;
+        }
+    }
+
+    public void SetError(string? message = null)
+    {
+        CurrentState = PanelLoadState.Error;
+        StatusMessageLabel.Text = !string.IsNullOrWhiteSpace(message)
+            ? message
+            : "Gagal memuat data kalender. Pastikan server backend aktif.";
+        StatusMessageLabel.BackColor = AppTheme.Danger.Background;
+        StatusMessageLabel.ForeColor = AppTheme.Danger.Ink;
+        StatusMessageLabel.Visible = true;
+        PrevMonthButton.Enabled = true;
+        NextMonthButton.Enabled = true;
+    }
+
     public void SetMonth(int year, int month, MonthCalendarResponse? data = null)
+        => PopulateMonth(year, month, data, markLoaded: true);
+
+    private void PopulateMonth(int year, int month, MonthCalendarResponse? data, bool markLoaded)
     {
         CurrentYear = year;
         CurrentMonth = month;
         CurrentData = data;
+        if (markLoaded)
+        {
+            CurrentState = PanelLoadState.Loaded;
+            StatusMessageLabel.Visible = false;
+            PrevMonthButton.Enabled = true;
+            NextMonthButton.Enabled = true;
+        }
 
         MonthTitleLabel.Text = GetMonthTitle(year, month);
         CurrentMatrix = CalendarGridBuilder.BuildMonthMatrix(year, month, data?.Days);
@@ -267,16 +328,49 @@ public class CalendarPanel : Panel
     {
         if (row < 0 || row >= CurrentMatrix.Count || col < 0 || col >= 7)
         {
-            return Color.White;
+            return AppTheme.Surface;
         }
 
         var cellModel = CurrentMatrix[row][col];
         if (!cellModel.DayNumber.HasValue)
         {
-            return Color.FromArgb(248, 250, 252);
+            return AppTheme.Canvas;
+        }
+
+        if (cellModel.IsToday && string.IsNullOrWhiteSpace(cellModel.Status))
+        {
+            return AppTheme.NavySoftBg;
         }
 
         return CalendarColorMapper.GetStatusColor(cellModel.Status);
+    }
+
+    private void OnCellPainting(object? sender, DataGridViewCellPaintingEventArgs e)
+    {
+        if (e.RowIndex < 0 || e.RowIndex >= CurrentMatrix.Count || e.ColumnIndex < 0 || e.ColumnIndex >= 7 || e.Graphics == null)
+        {
+            return;
+        }
+
+        var cellModel = CurrentMatrix[e.RowIndex][e.ColumnIndex];
+        if (!cellModel.IsToday)
+        {
+            return;
+        }
+
+        e.Paint(e.CellBounds, DataGridViewPaintParts.All);
+        var rect = new Rectangle(e.CellBounds.X + 1, e.CellBounds.Y + 1, e.CellBounds.Width - 3, e.CellBounds.Height - 3);
+        using var pen = new Pen(AppTheme.NavyPrimary, 2);
+        e.Graphics.DrawRectangle(pen, rect);
+        e.Handled = true;
+    }
+
+    private void OnCellMouseMove(object? sender, DataGridViewCellMouseEventArgs e)
+    {
+        bool clickable = e.RowIndex >= 0 && e.RowIndex < CurrentMatrix.Count
+                         && e.ColumnIndex >= 0 && e.ColumnIndex < 7
+                         && CurrentMatrix[e.RowIndex][e.ColumnIndex].DayNumber.HasValue;
+        CalendarGrid.Cursor = clickable ? Cursors.Hand : Cursors.Default;
     }
 
     private void OnCellFormatting(object? sender, DataGridViewCellFormattingEventArgs e)
@@ -290,24 +384,26 @@ public class CalendarPanel : Panel
         if (!cellModel.DayNumber.HasValue)
         {
             e.Value = string.Empty;
-            e.CellStyle.BackColor = Color.FromArgb(248, 250, 252);
-            e.CellStyle.ForeColor = Color.Transparent;
+            e.CellStyle.BackColor = AppTheme.Canvas;
+            e.CellStyle.ForeColor = AppTheme.Canvas;
             return;
         }
 
         e.Value = cellModel.DayNumber.Value.ToString();
-        var bg = CalendarColorMapper.GetStatusColor(cellModel.Status);
-        e.CellStyle.BackColor = bg;
+        var palette = CalendarColorMapper.GetStatusPalette(cellModel.Status);
+        e.CellStyle.BackColor = cellModel.IsToday && string.IsNullOrWhiteSpace(cellModel.Status)
+            ? AppTheme.NavySoftBg
+            : palette.Background;
 
         if (cellModel.IsToday)
         {
-            e.CellStyle.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-            e.CellStyle.ForeColor = Color.FromArgb(30, 58, 138); // Deep blue
+            e.CellStyle.Font = AppTheme.CardTitle;
+            e.CellStyle.ForeColor = AppTheme.NavyPrimary;
         }
         else
         {
-            e.CellStyle.Font = new Font("Segoe UI", 9f, FontStyle.Regular);
-            e.CellStyle.ForeColor = Color.FromArgb(15, 23, 42);
+            e.CellStyle.Font = AppTheme.BodyCompact;
+            e.CellStyle.ForeColor = palette.Ink;
         }
     }
 
@@ -341,14 +437,23 @@ public class CalendarPanel : Panel
 
     public async Task LoadMonthAsync(int year, int month)
     {
+        SetLoading(true);
         try
         {
             var data = await _apiClient.GetCalendarMonthAsync(year, month);
+            if (data == null)
+            {
+                PopulateMonth(year, month, null, markLoaded: false);
+                SetError("Gagal memuat data kalender. Pastikan server backend aktif.");
+                return;
+            }
+
             SetMonth(year, month, data);
         }
         catch (Exception)
         {
-            SetMonth(year, month, null);
+            PopulateMonth(year, month, null, markLoaded: false);
+            SetError("Gagal memuat data kalender. Pastikan server backend aktif.");
         }
     }
 

@@ -1,7 +1,7 @@
-using System.Drawing;
 using MagangLog.Desktop.Controls;
 using MagangLog.Desktop.Models;
 using MagangLog.Desktop.Services;
+using MagangLog.Desktop.Theme;
 using Xunit;
 
 namespace MagangLog.Desktop.Tests;
@@ -33,7 +33,7 @@ public class CalendarPanelTests
     }
 
     [Fact]
-    public void TestCalendarPanelInitializesWithSevenColumns()
+    public void TestCalendarPanelInitializesWithSevenColumnsAndAccessibleNav()
     {
         RunSta(() =>
         {
@@ -48,9 +48,17 @@ public class CalendarPanelTests
             Assert.Equal("Sab", panel.CalendarGrid.Columns[5].HeaderText);
             Assert.Equal("Min", panel.CalendarGrid.Columns[6].HeaderText);
 
-            Assert.NotNull(panel.PrevMonthButton);
-            Assert.NotNull(panel.NextMonthButton);
+            Assert.Equal("<", panel.PrevMonthButton.Text);
+            Assert.Equal(">", panel.NextMonthButton.Text);
+            Assert.Equal("Bulan sebelumnya", panel.PrevMonthButton.AccessibleName);
+            Assert.Equal("Bulan berikutnya", panel.NextMonthButton.AccessibleName);
             Assert.NotNull(panel.MonthTitleLabel);
+
+            // Legend uses clean text without decorative emojis
+            var headerPanel = panel.Controls.OfType<Panel>().Single(c => c.Dock == DockStyle.Top);
+            var legendFlow = headerPanel.Controls.OfType<FlowLayoutPanel>().Single(f => f.Dock == DockStyle.Right);
+            var legendLabels = legendFlow.Controls.OfType<Label>().Select(l => l.Text).ToList();
+            Assert.All(legendLabels, t => Assert.DoesNotContain(t, c => c > 127));
         });
     }
 
@@ -65,6 +73,8 @@ public class CalendarPanelTests
             Assert.Contains("Oktober 2026", panel.MonthTitleLabel.Text);
             Assert.Equal(5, panel.CalendarGrid.RowCount);
             Assert.Equal(5, panel.CurrentMatrix.Count);
+            Assert.Equal(PanelLoadState.Loaded, panel.CurrentState);
+            Assert.False(panel.StatusMessageLabel.Visible);
         });
     }
 
@@ -96,10 +106,40 @@ public class CalendarPanelTests
             Assert.Equal(9, panel.CurrentMonth);
             Assert.Equal(2026, changedYear);
             Assert.Equal(9, changedMonth);
+            Assert.Equal(PanelLoadState.Loaded, panel.CurrentState);
 
             await panel.NavigateNextMonthAsync();
             Assert.Equal(2026, panel.CurrentYear);
             Assert.Equal(10, panel.CurrentMonth);
+        }
+        finally
+        {
+            panel?.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task TestLoadMonthAsync_SetsErrorStateWhenBackendFails()
+    {
+        var handler = new MockHttpMessageHandler(_ => throw new HttpRequestException("offline"));
+        var client = new BackendApiClient(new HttpClient(handler));
+
+        CalendarPanel? panel = null;
+        RunSta(() =>
+        {
+            panel = new CalendarPanel(client);
+        });
+
+        try
+        {
+            await panel!.LoadMonthAsync(2026, 10);
+
+            Assert.True(panel.HasError);
+            Assert.Equal(PanelLoadState.Error, panel.CurrentState);
+            Assert.True(panel.StatusMessageLabel.Visible);
+            Assert.Equal(AppTheme.Danger.Background, panel.StatusMessageLabel.BackColor);
+            Assert.Equal(AppTheme.Danger.Ink, panel.StatusMessageLabel.ForeColor);
+            Assert.Contains("Gagal memuat data kalender", panel.StatusMessageLabel.Text);
         }
         finally
         {
@@ -118,14 +158,12 @@ public class CalendarPanelTests
             CalendarDayCellModel? selected = null;
             panel.OnDaySelected += cell => selected = cell;
 
-            // Row 0, Col 3 is October 1st
             panel.SimulateCellClick(0, 3);
 
             Assert.NotNull(selected);
             Assert.Equal(1, selected.DayNumber);
             Assert.Equal("2026-10-01", selected.DateString);
 
-            // Row 0, Col 0 is padding (no day)
             selected = null;
             panel.SimulateCellClick(0, 0);
             Assert.Null(selected);
@@ -133,7 +171,7 @@ public class CalendarPanelTests
     }
 
     [Fact]
-    public void TestCellFormatting_AppliesStatusBackgroundColor()
+    public void TestCellFormatting_AppliesAppThemeStatusBackgroundColor()
     {
         RunSta(() =>
         {
@@ -149,7 +187,7 @@ public class CalendarPanelTests
             panel.SetMonth(2026, 10, data);
 
             var color = panel.GetCellBackgroundColor(0, 3);
-            Assert.Equal(Color.LightGreen.ToArgb(), color.ToArgb());
+            Assert.Equal(AppTheme.Success.Background.ToArgb(), color.ToArgb());
         });
     }
 
