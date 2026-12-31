@@ -25,6 +25,7 @@ import {
   type SubmitProgress,
 } from "./DraftEditorSheet";
 import { AlertIcon, ExternalLinkIcon, RefreshIcon } from "./Icons";
+import { QuickReflectionNote } from "./QuickReflectionNote";
 
 function entryToFields(entry: EntryDetail | null): DraftFields {
   if (!entry) {
@@ -49,6 +50,8 @@ export function HariIniView() {
   const [loading, setLoading] = useState(true);
   const [offlineMessage, setOfflineMessage] = useState<string | null>(null);
   const [todayStatus, setTodayStatus] = useState<TodayStatus | null>(null);
+  const [hasActiveEntry, setHasActiveEntry] = useState(false);
+  const [forceDraftEditor, setForceDraftEditor] = useState(false);
   const [fields, setFields] = useState<DraftFields>({ ...EMPTY_DRAFT_FIELDS });
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
   const [feedback, setFeedback] = useState<SheetFeedback | null>(null);
@@ -57,35 +60,41 @@ export function HariIniView() {
 
   const isDirtyRef = useRef(false);
 
-  const loadWorkspace = useCallback(async (signal?: AbortSignal) => {
-    setLoading(true);
-    try {
-      const [status, entry] = await Promise.all([
-        fetchTodayStatus(signal),
-        fetchTodayEntry(signal),
-      ]);
-      if (signal?.aborted) {
-        return;
+  const loadWorkspace = useCallback(
+    async (signal?: AbortSignal, options?: { silent?: boolean }) => {
+      if (!options?.silent) {
+        setLoading(true);
       }
-      setTodayStatus(status);
-      setOfflineMessage(null);
-      if (entry && !isDirtyRef.current) {
-        setFields(entryToFields(entry));
-        setValidationErrors(entry.validation_errors ?? []);
+      try {
+        const [status, entry] = await Promise.all([
+          fetchTodayStatus(signal),
+          fetchTodayEntry(signal),
+        ]);
+        if (signal?.aborted) {
+          return;
+        }
+        setTodayStatus(status);
+        setHasActiveEntry(entry !== null);
+        setOfflineMessage(null);
+        if (entry && !isDirtyRef.current) {
+          setFields(entryToFields(entry));
+          setValidationErrors(entry.validation_errors ?? []);
+        }
+      } catch (error) {
+        if (signal?.aborted) {
+          return;
+        }
+        setOfflineMessage(
+          getErrorMessage(error, "Tidak dapat terhubung ke server lokal. Pastikan aplikasi berjalan."),
+        );
+      } finally {
+        if (!signal?.aborted && !options?.silent) {
+          setLoading(false);
+        }
       }
-    } catch (error) {
-      if (signal?.aborted) {
-        return;
-      }
-      setOfflineMessage(
-        getErrorMessage(error, "Tidak dapat terhubung ke server lokal. Pastikan aplikasi berjalan."),
-      );
-    } finally {
-      if (!signal?.aborted) {
-        setLoading(false);
-      }
-    }
-  }, []);
+    },
+    [],
+  );
 
   const pollStatusOnly = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -136,6 +145,8 @@ export function HariIniView() {
         kendala: fields.kendala,
       });
       isDirtyRef.current = false;
+      setHasActiveEntry(true);
+      setForceDraftEditor(false);
       setFields(entryToFields(result.updated_entry));
       setValidationErrors(result.validation_errors ?? []);
       setFeedback({
@@ -161,6 +172,8 @@ export function HariIniView() {
     try {
       const result = await regenerateEntryDraft(todayStatus?.target_date);
       isDirtyRef.current = false;
+      setHasActiveEntry(true);
+      setForceDraftEditor(false);
       setFields(entryToFields(result.draft));
       setValidationErrors(result.validation_errors ?? []);
       setFeedback({
@@ -271,12 +284,28 @@ export function HariIniView() {
 
   const offline = Boolean(offlineMessage);
   const isBusy = activeAction !== null;
-  const displayDate = formatIndonesianDate(todayStatus?.target_date || getTodayIsoDate());
+  const activeIsoDate = todayStatus?.target_date || getTodayIsoDate();
+  const displayDate = formatIndonesianDate(activeIsoDate);
   const statusPresentation = resolveStatusPresentation({
     loading,
     offline,
     status: todayStatus?.status,
   });
+  const showFallbackNote =
+    !loading &&
+    !offline &&
+    todayStatus?.status.trim().toUpperCase() === "PERLU_INPUT" &&
+    !hasActiveEntry &&
+    !forceDraftEditor;
+
+  const handleNoteSaved = async () => {
+    setFeedback({
+      tone: "success",
+      message:
+        "Catatan refleksi tersimpan. Anda dapat memperbarui draf atau melanjutkan penulisan.",
+    });
+    await loadWorkspace(undefined, { silent: true });
+  };
 
   return (
     <div className="space-y-6">
@@ -348,19 +377,28 @@ export function HariIniView() {
       )}
 
       <div className="max-w-3xl">
-        <DraftEditorSheet
-          fields={fields}
-          onChangeField={handleFieldChange}
-          offline={offline}
-          isBusy={isBusy}
-          activeAction={activeAction}
-          validationErrors={validationErrors}
-          feedback={feedback}
-          submitProgress={submitProgress}
-          onSaveDraft={() => void handleSaveDraft()}
-          onRegenerateDraft={() => void handleRegenerateDraft()}
-          onApproveAndSubmit={() => void handleApproveAndSubmit()}
-        />
+        {showFallbackNote ? (
+          <QuickReflectionNote
+            workDate={activeIsoDate}
+            offline={offline}
+            onNoteSaved={handleNoteSaved}
+            onSwitchToEditor={() => setForceDraftEditor(true)}
+          />
+        ) : (
+          <DraftEditorSheet
+            fields={fields}
+            onChangeField={handleFieldChange}
+            offline={offline}
+            isBusy={isBusy}
+            activeAction={activeAction}
+            validationErrors={validationErrors}
+            feedback={feedback}
+            submitProgress={submitProgress}
+            onSaveDraft={() => void handleSaveDraft()}
+            onRegenerateDraft={() => void handleRegenerateDraft()}
+            onApproveAndSubmit={() => void handleApproveAndSubmit()}
+          />
+        )}
       </div>
     </div>
   );
