@@ -1,9 +1,11 @@
+using MagangLog.Desktop.Theme;
+
 namespace MagangLog.Desktop.Controls;
 
 /// <summary>
 /// Horizontal progress strip displaying the 6 onboarding steps and their completion status.
-/// Renders single-line items with proportional column widths so step labels remain vertically aligned
-/// and never wrap awkwardly or clip across Windows DPI / text scaling levels.
+/// Renders single-line items with proportional column widths so step labels remain aligned
+/// and meet WCAG AA contrast across active, completed, and inactive states.
 /// </summary>
 public class StepIndicatorPanel : Panel
 {
@@ -26,6 +28,8 @@ public class StepIndicatorPanel : Panel
 
     private sealed class SingleLineStepLabel : Label
     {
+        public bool IsActiveStep { get; set; }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             var bgColor = BackColor == Color.Transparent && Parent != null ? Parent.BackColor : BackColor;
@@ -33,13 +37,17 @@ public class StepIndicatorPanel : Panel
             e.Graphics.FillRectangle(bgBrush, ClientRectangle);
 
             TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, ForeColor, SingleLineFlags);
+
+            if (IsActiveStep && Height > 3)
+            {
+                using var barBrush = new SolidBrush(AppTheme.NavyPrimary);
+                e.Graphics.FillRectangle(barBrush, 0, Height - 3, Width, 3);
+            }
         }
     }
 
     private readonly TableLayoutPanel _table;
-    private readonly Label[] _stepLabels;
-    private readonly Font _regularFont;
-    private readonly Font _boldFont;
+    private readonly SingleLineStepLabel[] _stepLabels;
     private readonly int[] _columnWidths;
     private readonly int _requiredMinWidth;
     private int _currentStep = 0;
@@ -53,26 +61,23 @@ public class StepIndicatorPanel : Panel
     {
         DoubleBuffered = true;
         Dock = DockStyle.Top;
-        BackColor = Color.FromArgb(245, 247, 250);
-        Padding = new Padding(12, 8, 12, 9);
-
-        _regularFont = new Font("Segoe UI", 8.5f, FontStyle.Regular);
-        _boldFont = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+        BackColor = AppTheme.SurfaceSubtle;
+        Padding = new Padding(AppTheme.SpaceMd, AppTheme.SpaceSm, AppTheme.SpaceMd, 0);
 
         var maxTextHeight = 0;
         _columnWidths = new int[DefaultStepTitles.Length];
         for (int i = 0; i < DefaultStepTitles.Length; i++)
         {
             var measured = TextRenderer.MeasureText(
-                $"● {DefaultStepTitles[i]}",
-                _boldFont,
+                DefaultStepTitles[i],
+                AppTheme.CaptionBold,
                 new Size(int.MaxValue, int.MaxValue),
                 TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
-            _columnWidths[i] = measured.Width + 16;
+            _columnWidths[i] = measured.Width + 24;
             maxTextHeight = Math.Max(maxTextHeight, measured.Height);
         }
 
-        Height = Math.Max(52, maxTextHeight + 28);
+        Height = Math.Max(46, maxTextHeight + 24);
         var cellHorizontalMarginSum = DefaultStepTitles.Length * 4;
         _requiredMinWidth = _columnWidths.Sum() + Padding.Horizontal + cellHorizontalMarginSum;
 
@@ -83,7 +88,7 @@ public class StepIndicatorPanel : Panel
             RowCount = 1,
             Margin = Padding.Empty,
             Padding = Padding.Empty,
-            BackColor = BackColor
+            BackColor = AppTheme.SurfaceSubtle
         };
         _table.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
@@ -94,7 +99,7 @@ public class StepIndicatorPanel : Panel
             _table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, pct));
         }
 
-        _stepLabels = new Label[DefaultStepTitles.Length];
+        _stepLabels = new SingleLineStepLabel[DefaultStepTitles.Length];
         for (int i = 0; i < DefaultStepTitles.Length; i++)
         {
             var lbl = new SingleLineStepLabel
@@ -102,13 +107,13 @@ public class StepIndicatorPanel : Panel
                 AutoSize = false,
                 Dock = DockStyle.Fill,
                 Margin = new Padding(2, 0, 2, 0),
-                Padding = new Padding(4, 0, 4, 0),
+                Padding = new Padding(4, 0, 4, 3),
                 TextAlign = ContentAlignment.MiddleCenter,
                 UseMnemonic = false,
-                Font = _regularFont,
-                ForeColor = Color.FromArgb(100, 116, 139),
+                Font = AppTheme.Caption,
+                ForeColor = AppTheme.InkMuted,
                 BackColor = Color.Transparent,
-                Text = $"○ {DefaultStepTitles[i]}"
+                Text = DefaultStepTitles[i]
             };
             _stepLabels[i] = lbl;
             _table.Controls.Add(lbl, i, 0);
@@ -126,18 +131,8 @@ public class StepIndicatorPanel : Panel
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        using var pen = new Pen(Color.FromArgb(226, 232, 240));
+        using var pen = new Pen(AppTheme.Border);
         e.Graphics.DrawLine(pen, 0, Height - 1, Width, Height - 1);
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing)
-        {
-            _regularFont.Dispose();
-            _boldFont.Dispose();
-        }
-        base.Dispose(disposing);
     }
 
     /// <summary>
@@ -166,25 +161,33 @@ public class StepIndicatorPanel : Panel
 
             if (i == _currentStep)
             {
-                lbl.Text = $"● {title}";
-                lbl.Font = _boldFont;
-                lbl.ForeColor = Color.FromArgb(37, 99, 235); // Accent blue
-                lbl.BackColor = Color.FromArgb(239, 246, 255);
+                lbl.Text = title;
+                lbl.Font = AppTheme.CaptionBold;
+                lbl.ForeColor = AppTheme.NavyPrimary;
+                lbl.BackColor = AppTheme.NavySoftBg;
+                lbl.IsActiveStep = true;
+                lbl.AccessibleDescription = "Langkah aktif";
             }
             else if (_completedSteps.Contains(i))
             {
-                lbl.Text = $"✓ {title}";
-                lbl.Font = _regularFont;
-                lbl.ForeColor = Color.FromArgb(22, 101, 52); // Forest green
+                lbl.Text = title;
+                lbl.Font = AppTheme.CaptionBold;
+                lbl.ForeColor = AppTheme.Success.Ink;
                 lbl.BackColor = Color.Transparent;
+                lbl.IsActiveStep = false;
+                lbl.AccessibleDescription = "Langkah selesai";
             }
             else
             {
-                lbl.Text = $"○ {title}";
-                lbl.Font = _regularFont;
-                lbl.ForeColor = Color.FromArgb(148, 163, 184); // Slate gray
+                lbl.Text = title;
+                lbl.Font = AppTheme.Caption;
+                lbl.ForeColor = AppTheme.InkMuted; // 5.12:1 on SurfaceSubtle (#EFECE6)
                 lbl.BackColor = Color.Transparent;
+                lbl.IsActiveStep = false;
+                lbl.AccessibleDescription = "Belum selesai";
             }
+
+            lbl.Invalidate();
         }
     }
 }

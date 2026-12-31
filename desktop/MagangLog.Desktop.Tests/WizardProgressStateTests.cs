@@ -70,22 +70,24 @@ public class WizardProgressStateTests
     }
 
     [Fact]
-    public void TestGeminiCredentialsPropertiesInWizardProgressState()
+    public void TestAgyPropertiesInWizardProgressState_NoGeminiFields()
     {
         var state = new WizardProgressState
         {
-            GeminiApiKey = "AIzaSyTestApiKey123",
-            GeminiModel = "gemini-3.5-flash"
+            AgyReady = true,
+            AgyModel = "gemini-2.5-pro"
         };
 
         var json = JsonSerializer.Serialize(state);
-        Assert.Contains("\"gemini_api_key\":\"AIzaSyTestApiKey123\"", json);
-        Assert.Contains("\"gemini_model\":\"gemini-3.5-flash\"", json);
+        Assert.Contains("\"agy_ready\":true", json);
+        Assert.Contains("\"agy_model\":\"gemini-2.5-pro\"", json);
+        Assert.DoesNotContain("gemini_api_key", json);
+        Assert.DoesNotContain("gemini_model", json);
 
         var restored = JsonSerializer.Deserialize<WizardProgressState>(json);
         Assert.NotNull(restored);
-        Assert.Equal("AIzaSyTestApiKey123", restored.GeminiApiKey);
-        Assert.Equal("gemini-3.5-flash", restored.GeminiModel);
+        Assert.True(restored.AgyReady);
+        Assert.Equal("gemini-2.5-pro", restored.AgyModel);
     }
 }
 

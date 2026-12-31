@@ -1,5 +1,4 @@
-using System.Drawing;
-using System.Windows.Forms;
+using MagangLog.Desktop.Theme;
 
 namespace MagangLog.Desktop.Controls;
 
@@ -28,73 +27,82 @@ public class KeywordListPanel : Panel
     public KeywordListPanel()
     {
         Dock = DockStyle.Fill;
-        BackColor = Color.White;
-        Padding = new Padding(0);
+        BackColor = AppTheme.Canvas;
+        Padding = Padding.Empty;
 
         // Top: Profile name input row
-        var profileRow = new Panel
+        var profileRow = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 44,
-            Padding = new Padding(0, 0, 0, 6)
+            Height = 40,
+            ColumnCount = 2,
+            RowCount = 1,
+            BackColor = AppTheme.Canvas,
+            Margin = Padding.Empty,
+            Padding = new Padding(0, 0, 0, AppTheme.SpaceSm)
         };
+        profileRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        profileRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 
         var lblProfile = new Label
         {
             Text = "Nama Profil:",
-            Dock = DockStyle.Left,
-            Width = 90,
-            TextAlign = ContentAlignment.MiddleLeft,
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(51, 65, 85)
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 0, AppTheme.SpaceSm, 0),
+            Font = AppTheme.CaptionBold,
+            ForeColor = AppTheme.InkSecondary,
+            UseMnemonic = false
         };
 
         _txtProfileName = new TextBox
         {
             Dock = DockStyle.Fill,
-            Font = new Font(Font.FontFamily, 9.5f, FontStyle.Regular),
-            PlaceholderText = "Misal: Software Engineer, UI/UX Designer, Data Analyst..."
+            Font = AppTheme.Body,
+            BackColor = AppTheme.Surface,
+            ForeColor = AppTheme.InkPrimary,
+            PlaceholderText = "Misal: Software Engineer, UI/UX Designer, Data Analyst...",
+            AccessibleName = "Nama profil pekerjaan"
         };
         _txtProfileName.TextChanged += (_, _) => KeywordsChanged?.Invoke(this, EventArgs.Empty);
 
-        var txtProfileWrap = new Panel
-        {
-            Dock = DockStyle.Fill,
-            Padding = new Padding(0, 4, 0, 4)
-        };
-        txtProfileWrap.Controls.Add(_txtProfileName);
-
-        profileRow.Controls.Add(txtProfileWrap);
-        profileRow.Controls.Add(lblProfile);
+        profileRow.Controls.Add(lblProfile, 0, 0);
+        profileRow.Controls.Add(_txtProfileName, 1, 0);
 
         // Action row: Add new keyword
-        var addRow = new Panel
+        var addRow = new TableLayoutPanel
         {
             Dock = DockStyle.Bottom,
             Height = 42,
-            Padding = new Padding(0, 6, 0, 0)
+            ColumnCount = 2,
+            RowCount = 1,
+            BackColor = AppTheme.Canvas,
+            Margin = Padding.Empty,
+            Padding = new Padding(0, AppTheme.SpaceSm, 0, 0)
         };
+        addRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        addRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
         _txtNewKeyword = new TextBox
         {
             Dock = DockStyle.Fill,
-            Font = new Font(Font.FontFamily, 9.5f, FontStyle.Regular),
-            PlaceholderText = "Tambah kata kunci baru (mis. Code.exe, Photoshop, devenv)..."
+            Font = AppTheme.Body,
+            BackColor = AppTheme.Surface,
+            ForeColor = AppTheme.InkPrimary,
+            Margin = new Padding(0, 2, AppTheme.SpaceSm, 2),
+            PlaceholderText = "Tambah kata kunci baru (mis. Code.exe, Photoshop, devenv)...",
+            AccessibleName = "Kata kunci aplikasi baru"
         };
 
         _btnAddKeyword = new Button
         {
-            Text = "+ Tambah",
-            Dock = DockStyle.Right,
-            Width = 90,
+            Text = "Tambah",
+            Width = 92,
             Height = 32,
-            BackColor = Color.FromArgb(241, 245, 249),
-            ForeColor = Color.FromArgb(30, 41, 59),
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Bold),
-            Cursor = Cursors.Hand
+            Margin = Padding.Empty,
+            AccessibleName = "Tambahkan kata kunci aplikasi"
         };
-        _btnAddKeyword.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+        AppTheme.StyleSecondaryButton(_btnAddKeyword);
         _btnAddKeyword.Click += (_, _) =>
         {
             var text = _txtNewKeyword.Text.Trim();
@@ -114,46 +122,38 @@ public class KeywordListPanel : Panel
             }
         };
 
-        var txtNewWrap = new Panel
-        {
-            Dock = DockStyle.Fill,
-            Padding = new Padding(0, 2, 8, 2)
-        };
-        txtNewWrap.Controls.Add(_txtNewKeyword);
+        addRow.Controls.Add(_txtNewKeyword, 0, 0);
+        addRow.Controls.Add(_btnAddKeyword, 1, 0);
 
-        addRow.Controls.Add(txtNewWrap);
-        addRow.Controls.Add(_btnAddKeyword);
-
-        // Header for keywords list
         var headerRow = new Panel
         {
             Dock = DockStyle.Top,
             Height = 24,
+            BackColor = AppTheme.Canvas,
             Padding = new Padding(0, 2, 0, 2)
         };
 
         var lblKeywords = new Label
         {
-            Text = "Kata Kunci Terdeteksi (Proses & Judul Jendela):",
+            Text = "Kata Kunci Terdeteksi (Proses dan Judul Jendela):",
             Dock = DockStyle.Fill,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(100, 116, 139)
+            Font = AppTheme.CaptionBold,
+            ForeColor = AppTheme.InkSecondary,
+            UseMnemonic = false
         };
         headerRow.Controls.Add(lblKeywords);
 
-        // Flow container for keywords chips/cards
         _listContainer = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
             AutoScroll = true,
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = true,
-            BackColor = Color.FromArgb(248, 250, 252),
+            BackColor = AppTheme.SurfaceSubtle,
             BorderStyle = BorderStyle.FixedSingle,
-            Padding = new Padding(6)
+            Padding = new Padding(AppTheme.SpaceSm)
         };
 
-        // Layout assembly (Bottom to Top order for Dock)
         Controls.Add(_listContainer);
         Controls.Add(headerRow);
         Controls.Add(addRow);
@@ -247,20 +247,21 @@ public class KeywordListPanel : Panel
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 Height = 32,
-                BackColor = Color.White,
-                Margin = new Padding(4),
-                Padding = new Padding(4, 2, 4, 2),
-                BorderStyle = BorderStyle.FixedSingle
+                Margin = new Padding(AppTheme.SpaceXs),
+                Padding = new Padding(AppTheme.SpaceXs, 2, 2, 2)
             };
+            AppTheme.StyleSurfaceCard(chip, subtle: false);
 
             var txtInline = new TextBox
             {
                 Text = keyword,
-                Font = new Font(Font.FontFamily, 9f, FontStyle.Regular),
+                Font = AppTheme.BodyCompact,
                 BorderStyle = BorderStyle.None,
-                BackColor = Color.White,
-                Width = Math.Max(70, TextRenderer.MeasureText(keyword, new Font(Font.FontFamily, 9f)).Width + 14),
-                Location = new Point(4, 5)
+                BackColor = AppTheme.Surface,
+                ForeColor = AppTheme.InkPrimary,
+                Width = Math.Max(70, TextRenderer.MeasureText(keyword, AppTheme.BodyCompact).Width + 14),
+                Location = new Point(4, 6),
+                AccessibleName = $"Ubah kata kunci {keyword}"
             };
 
             txtInline.TextChanged += (_, _) =>
@@ -280,20 +281,13 @@ public class KeywordListPanel : Panel
 
             var btnDelete = new Button
             {
-                Text = "✕",
-                Width = 22,
-                Height = 22,
-                Location = new Point(txtInline.Right + 2, 4),
-                FlatStyle = FlatStyle.Flat,
-                ForeColor = Color.FromArgb(148, 163, 184),
-                Font = new Font(Font.FontFamily, 8f, FontStyle.Bold),
-                Cursor = Cursors.Hand
+                Text = "×",
+                Width = 24,
+                Height = 24,
+                Location = new Point(txtInline.Right + 2, 3)
             };
-            btnDelete.FlatAppearance.BorderSize = 0;
-            btnDelete.Click += (_, _) =>
-            {
-                RemoveKeyword(keyword);
-            };
+            AppTheme.StyleIconButton(btnDelete, $"Hapus kata kunci {keyword}");
+            btnDelete.Click += (_, _) => RemoveKeyword(keyword);
 
             chip.Controls.Add(txtInline);
             chip.Controls.Add(btnDelete);

@@ -1,11 +1,12 @@
 using System.Diagnostics;
 using MagangLog.Desktop.Models;
 using MagangLog.Desktop.Services;
+using MagangLog.Desktop.Theme;
 
 namespace MagangLog.Desktop.Controls;
 
 /// <summary>
-/// Panel that renders the system requirements checklist, per-item status badges,
+/// Panel that renders the system requirements checklist, per-item status pills,
 /// inline re-check buttons, and Windows installation/troubleshooting guides.
 /// </summary>
 public class RequirementListPanel : Panel
@@ -27,23 +28,26 @@ public class RequirementListPanel : Panel
 
         Dock = DockStyle.Fill;
         AutoScroll = true;
-        Padding = new Padding(8);
-        BackColor = Color.White;
+        Padding = new Padding(0, AppTheme.SpaceXs, 0, 0);
+        BackColor = AppTheme.Canvas;
 
         _lblSummary = new Label
         {
             Dock = DockStyle.Top,
             Height = 28,
-            Font = new Font(Font.FontFamily, 9.5f, FontStyle.Italic),
-            ForeColor = Color.FromArgb(100, 116, 139),
-            Text = "Memeriksa dependensi sistem..."
+            Font = AppTheme.BodyCompact,
+            ForeColor = AppTheme.InkSecondary,
+            Text = "Memeriksa dependensi sistem...",
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false
         };
         Controls.Add(_lblSummary);
 
         _cardsContainer = new Panel
         {
             Dock = DockStyle.Fill,
-            AutoScroll = true
+            AutoScroll = true,
+            BackColor = AppTheme.Canvas
         };
         Controls.Add(_cardsContainer);
         _cardsContainer.BringToFront();
@@ -54,7 +58,8 @@ public class RequirementListPanel : Panel
     /// </summary>
     public async Task LoadRequirementsAsync()
     {
-        _lblSummary.Text = "Memindai requirement dari repository dan sistem...";
+        _lblSummary.Text = "Memindai requirement dari sistem...";
+        _lblSummary.ForeColor = AppTheme.InkSecondary;
         try
         {
             var results = await _apiClient.GetRequirementsAsync();
@@ -67,6 +72,7 @@ public class RequirementListPanel : Panel
         catch (Exception ex)
         {
             _lblSummary.Text = $"Gagal memuat requirement: {ex.Message}";
+            _lblSummary.ForeColor = AppTheme.DangerText;
         }
     }
 
@@ -105,13 +111,13 @@ public class RequirementListPanel : Panel
     {
         if (AllRequirementsSatisfied)
         {
-            _lblSummary.Text = "✅ Semua requirement sistem telah terpenuhi.";
-            _lblSummary.ForeColor = Color.FromArgb(22, 101, 52);
+            _lblSummary.Text = "Semua requirement sistem telah terpenuhi.";
+            _lblSummary.ForeColor = AppTheme.Success.Ink;
         }
         else
         {
-            _lblSummary.Text = $"⚠️ {UnmetCount} requirement belum terpenuhi. Silakan selesaikan panduan di bawah.";
-            _lblSummary.ForeColor = Color.FromArgb(185, 28, 28);
+            _lblSummary.Text = $"{UnmetCount} requirement belum terpenuhi. Selesaikan panduan di bawah.";
+            _lblSummary.ForeColor = AppTheme.DangerText;
         }
 
         GateStateChanged?.Invoke(this, EventArgs.Empty);
@@ -122,12 +128,19 @@ public class RequirementListPanel : Panel
         _cardsContainer.Controls.Clear();
         _cardsContainer.SuspendLayout();
 
-        // Render from bottom to top for DockStyle.Top stacking
         for (int i = _items.Count - 1; i >= 0; i--)
         {
             var item = _items[i];
-            var card = CreateRequirementCard(item);
-            _cardsContainer.Controls.Add(card);
+            var wrapper = new Panel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                BackColor = AppTheme.Canvas,
+                Padding = new Padding(0, 0, 0, AppTheme.SpaceSm)
+            };
+            wrapper.Controls.Add(CreateRequirementCard(item));
+            _cardsContainer.Controls.Add(wrapper);
         }
 
         _cardsContainer.ResumeLayout(true);
@@ -139,77 +152,73 @@ public class RequirementListPanel : Panel
         {
             Dock = DockStyle.Top,
             AutoSize = true,
-            BackColor = Color.FromArgb(248, 250, 252),
-            Margin = new Padding(0, 0, 0, 12),
-            Padding = new Padding(14)
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(AppTheme.SpaceMd, AppTheme.SpaceSm, AppTheme.SpaceMd, AppTheme.SpaceSm)
         };
+        AppTheme.StyleSurfaceCard(card, subtle: true);
 
-        // Header strip
-        var header = new Panel
+        var header = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 36
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 3,
+            RowCount = 1,
+            BackColor = AppTheme.SurfaceSubtle,
+            Margin = Padding.Empty
         };
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
         var titleLabel = new Label
         {
             Text = $"{item.Name} ({item.MinVersion})",
-            Font = new Font(Font.FontFamily, 10f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(15, 23, 42),
-            Dock = DockStyle.Left,
+            Font = AppTheme.CardTitle,
+            ForeColor = AppTheme.InkPrimary,
             AutoSize = true,
-            TextAlign = ContentAlignment.MiddleLeft
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 0, AppTheme.SpaceSm, 0),
+            UseMnemonic = false
         };
 
         var badgeLabel = new Label
         {
-            Dock = DockStyle.Left,
             AutoSize = true,
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Bold),
-            TextAlign = ContentAlignment.MiddleLeft,
-            Padding = new Padding(6, 4, 6, 4)
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 0, AppTheme.SpaceSm, 0),
+            UseMnemonic = false
         };
 
         if (item.Status == "ok")
         {
-            badgeLabel.Text = $"✅ Terpenuhi (v{item.InstalledVersion ?? "terinstal"})";
-            badgeLabel.ForeColor = Color.FromArgb(22, 101, 52);
-            badgeLabel.BackColor = Color.FromArgb(220, 252, 231);
+            AppTheme.StyleStatusPill(badgeLabel, AppTheme.Success, $"Terpenuhi (v{item.InstalledVersion ?? "terinstal"})");
         }
         else if (item.Status == "version_mismatch")
         {
-            badgeLabel.Text = $"⚠️ Versi kurang (terinstal v{item.InstalledVersion}, butuh {item.MinVersion})";
-            badgeLabel.ForeColor = Color.FromArgb(146, 64, 14);
-            badgeLabel.BackColor = Color.FromArgb(254, 243, 199);
+            AppTheme.StyleStatusPill(badgeLabel, AppTheme.Warning, $"Versi kurang (v{item.InstalledVersion}, butuh {item.MinVersion})");
         }
         else
         {
-            badgeLabel.Text = $"❌ Belum terinstal (butuh {item.MinVersion})";
-            badgeLabel.ForeColor = Color.FromArgb(153, 27, 27);
-            badgeLabel.BackColor = Color.FromArgb(254, 226, 226);
+            AppTheme.StyleStatusPill(badgeLabel, AppTheme.Danger, $"Belum terinstal (butuh {item.MinVersion})");
         }
 
         var btnRecheck = new Button
         {
             Text = "Cek Ulang",
-            Dock = DockStyle.Right,
-            Width = 90,
+            Width = 92,
             Height = 28,
-            BackColor = Color.White,
-            ForeColor = Color.FromArgb(37, 99, 235),
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular),
-            Cursor = Cursors.Hand
+            Anchor = AnchorStyles.Right,
+            AccessibleName = $"Cek ulang requirement {item.Name}"
         };
-        btnRecheck.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+        AppTheme.StyleSecondaryButton(btnRecheck);
         btnRecheck.Click += async (_, _) => await RecheckItemAsync(item.Name);
 
-        header.Controls.Add(btnRecheck);
-        header.Controls.Add(badgeLabel);
-        header.Controls.Add(titleLabel);
+        header.Controls.Add(titleLabel, 0, 0);
+        header.Controls.Add(badgeLabel, 1, 0);
+        header.Controls.Add(btnRecheck, 2, 0);
         card.Controls.Add(header);
 
-        // If not ok, render detailed Windows installation and troubleshooting guide
         if (item.Status != "ok" && item.Guidance != null)
         {
             var guidePanel = CreateGuidePanel(item.Guidance);
@@ -226,29 +235,38 @@ public class RequirementListPanel : Panel
         {
             Dock = DockStyle.Top,
             AutoSize = true,
-            BackColor = Color.White,
-            Padding = new Padding(12),
-            Margin = new Padding(0, 8, 0, 0)
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(AppTheme.SpaceMd, AppTheme.SpaceSm, AppTheme.SpaceMd, AppTheme.SpaceSm),
+            Margin = new Padding(0, AppTheme.SpaceSm, 0, 0)
         };
+        AppTheme.StyleSurfaceCard(panel, subtle: false);
 
-        var flow = new FlowLayoutPanel
+        var flow = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
             AutoSize = true,
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1,
+            BackColor = AppTheme.Surface,
+            Margin = Padding.Empty
         };
+        flow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 
-        // 1. Download link
+        int row = 0;
+
         if (!string.IsNullOrEmpty(guidance.DownloadUrl))
         {
             var link = new LinkLabel
             {
-                Text = $"🔗 Unduh Installer Windows Resmi: {guidance.DownloadUrl}",
+                Text = $"Unduh Installer Windows Resmi: {guidance.DownloadUrl}",
                 AutoSize = true,
-                Font = new Font(Font.FontFamily, 9f, FontStyle.Regular),
+                Dock = DockStyle.Top,
+                Font = AppTheme.BodyCompact,
+                LinkColor = AppTheme.NavyPrimary,
+                ActiveLinkColor = AppTheme.TealAccent,
                 Margin = new Padding(0, 2, 0, 6),
-                Cursor = Cursors.Hand
+                Cursor = Cursors.Hand,
+                UseMnemonic = false
             };
             link.LinkClicked += (_, _) =>
             {
@@ -261,81 +279,83 @@ public class RequirementListPanel : Panel
                     // Fallback if browser launcher fails
                 }
             };
-            flow.Controls.Add(link);
+            flow.Controls.Add(link, 0, row++);
         }
 
-        // 2. Steps
         if (guidance.InstallSteps.Count > 0)
         {
             var stepsTitle = new Label
             {
                 Text = "Langkah Instalasi:",
-                Font = new Font(Font.FontFamily, 8.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(51, 65, 85),
+                Font = AppTheme.CaptionBold,
+                ForeColor = AppTheme.InkSecondary,
                 AutoSize = true,
-                Margin = new Padding(0, 4, 0, 2)
+                Margin = new Padding(0, 4, 0, 2),
+                UseMnemonic = false
             };
-            flow.Controls.Add(stepsTitle);
+            flow.Controls.Add(stepsTitle, 0, row++);
 
             for (int s = 0; s < guidance.InstallSteps.Count; s++)
             {
                 var stepLbl = new Label
                 {
-                    Text = $"  {s + 1}. {guidance.InstallSteps[s]}",
-                    Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular),
-                    ForeColor = Color.FromArgb(71, 85, 105),
+                    Text = $"{s + 1}. {guidance.InstallSteps[s]}",
+                    Font = AppTheme.Caption,
+                    ForeColor = AppTheme.InkPrimary,
                     AutoSize = true,
-                    Margin = new Padding(0, 1, 0, 1)
+                    Margin = new Padding(AppTheme.SpaceSm, 1, 0, 1),
+                    UseMnemonic = false
                 };
-                flow.Controls.Add(stepLbl);
+                flow.Controls.Add(stepLbl, 0, row++);
             }
         }
 
-        // 3. Verification command
         if (!string.IsNullOrEmpty(guidance.VerificationCommand))
         {
             var verifyLbl = new Label
             {
-                Text = $"Perintah Verifikasi: {guidance.VerificationCommand} (output diharapkan: {guidance.ExpectedOutput})",
-                Font = new Font(Font.FontFamily, 8.5f, FontStyle.Italic),
-                ForeColor = Color.FromArgb(30, 41, 59),
+                Text = $"Perintah Verifikasi: {guidance.VerificationCommand} (output: {guidance.ExpectedOutput})",
+                Font = AppTheme.Caption,
+                ForeColor = AppTheme.InkPrimary,
                 AutoSize = true,
                 Margin = new Padding(0, 6, 0, 4),
-                BackColor = Color.FromArgb(241, 245, 249),
-                Padding = new Padding(4)
+                BackColor = AppTheme.SurfaceSubtle,
+                Padding = new Padding(AppTheme.SpaceXs),
+                UseMnemonic = false
             };
-            flow.Controls.Add(verifyLbl);
+            flow.Controls.Add(verifyLbl, 0, row++);
         }
 
-        // 4. Troubleshooting
         if (guidance.Troubleshooting.Count > 0)
         {
             var tipsTitle = new Label
             {
-                Text = "Troubleshooting / Tips PATH:",
-                Font = new Font(Font.FontFamily, 8.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(146, 64, 14),
+                Text = "Troubleshooting dan Tips PATH:",
+                Font = AppTheme.CaptionBold,
+                ForeColor = AppTheme.Warning.Ink,
                 AutoSize = true,
-                Margin = new Padding(0, 4, 0, 2)
+                Margin = new Padding(0, 4, 0, 2),
+                UseMnemonic = false
             };
-            flow.Controls.Add(tipsTitle);
+            flow.Controls.Add(tipsTitle, 0, row++);
 
             foreach (var tip in guidance.Troubleshooting)
             {
                 var tipLbl = new Label
                 {
-                    Text = $"  • {tip}",
-                    Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular),
-                    ForeColor = Color.FromArgb(100, 116, 139),
+                    Text = $"- {tip}",
+                    Font = AppTheme.Caption,
+                    ForeColor = AppTheme.InkSecondary,
                     AutoSize = true,
-                    Margin = new Padding(0, 1, 0, 1)
+                    Margin = new Padding(AppTheme.SpaceSm, 1, 0, 1),
+                    UseMnemonic = false
                 };
-                flow.Controls.Add(tipLbl);
+                flow.Controls.Add(tipLbl, 0, row++);
             }
         }
 
+        flow.RowCount = Math.Max(1, row);
         panel.Controls.Add(flow);
         return panel;
     }
 }
-

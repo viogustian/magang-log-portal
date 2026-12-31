@@ -1,5 +1,6 @@
 using MagangLog.Desktop.Models;
 using MagangLog.Desktop.Services;
+using MagangLog.Desktop.Theme;
 
 namespace MagangLog.Desktop.Controls;
 
@@ -13,6 +14,7 @@ public class FolderListPanel : Panel
     private readonly List<FolderValidationResult> _folders = new();
     private readonly Panel _listContainer;
     private readonly TextBox _txtManualPath;
+    private readonly Button _btnAddManual;
     private readonly Label _lblSummary;
 
     public IReadOnlyList<FolderValidationResult> Folders => _folders;
@@ -26,81 +28,79 @@ public class FolderListPanel : Panel
         _apiClient = apiClient ?? new BackendApiClient();
 
         Dock = DockStyle.Fill;
-        Padding = new Padding(8);
-        BackColor = Color.White;
+        Padding = new Padding(0, AppTheme.SpaceXs, 0, 0);
+        BackColor = AppTheme.Canvas;
 
-        // Top bar: Add Folder Button + Manual Path Fallback Input
-        var topBar = new Panel
+        var topBar = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
             Height = 44,
-            Padding = new Padding(0, 0, 0, 8)
+            ColumnCount = 3,
+            RowCount = 1,
+            BackColor = AppTheme.Canvas,
+            Margin = Padding.Empty,
+            Padding = new Padding(0, 0, 0, AppTheme.SpaceSm)
         };
+        topBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        topBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        topBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
         var btnBrowse = new Button
         {
-            Text = "📁 Tambah Folder",
-            Dock = DockStyle.Left,
-            Width = 140,
-            Height = 36,
-            BackColor = Color.FromArgb(37, 99, 235),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Bold),
-            Cursor = Cursors.Hand
+            Text = "Tambah Folder",
+            Width = 132,
+            Height = 34,
+            Margin = new Padding(0, 0, AppTheme.SpaceSm, 0),
+            AccessibleName = "Pilih folder proyek"
         };
-        btnBrowse.FlatAppearance.BorderSize = 0;
+        AppTheme.StylePrimaryButton(btnBrowse);
         btnBrowse.Click += async (_, _) => await HandleBrowseClickAsync();
 
         _txtManualPath = new TextBox
         {
             Dock = DockStyle.Fill,
-            Font = new Font(Font.FontFamily, 9.5f, FontStyle.Regular),
-            PlaceholderText = "Atau masukkan / tempel path folder lengkap di sini..."
+            Font = AppTheme.Body,
+            BackColor = AppTheme.Surface,
+            ForeColor = AppTheme.InkPrimary,
+            Margin = new Padding(0, 4, AppTheme.SpaceSm, 4),
+            PlaceholderText = "Atau masukkan / tempel path folder lengkap di sini...",
+            AccessibleName = "Path folder proyek manual"
         };
 
-        var btnAddManual = new Button
+        _btnAddManual = new Button
         {
             Text = "Tambah",
-            Dock = DockStyle.Right,
-            Width = 80,
-            Height = 36,
-            BackColor = Color.FromArgb(241, 245, 249),
-            ForeColor = Color.FromArgb(51, 65, 85),
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Regular),
-            Cursor = Cursors.Hand
+            Width = 84,
+            Height = 34,
+            Margin = Padding.Empty,
+            AccessibleName = "Tambahkan path folder manual"
         };
-        btnAddManual.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
-        btnAddManual.Click += async (_, _) =>
+        AppTheme.StyleSecondaryButton(_btnAddManual);
+        _btnAddManual.Click += async (_, _) => await AddManualPathAsync();
+
+        _txtManualPath.KeyDown += async (_, e) =>
         {
-            var p = _txtManualPath.Text.Trim();
-            if (!string.IsNullOrEmpty(p))
+            if (e.KeyCode == Keys.Enter)
             {
-                await AddFolderAsync(p);
-                _txtManualPath.Text = string.Empty;
+                e.SuppressKeyPress = true;
+                await AddManualPathAsync();
             }
         };
 
-        var inputWrap = new Panel
-        {
-            Dock = DockStyle.Fill,
-            Padding = new Padding(12, 4, 12, 4)
-        };
-        inputWrap.Controls.Add(_txtManualPath);
-
-        topBar.Controls.Add(inputWrap);
-        topBar.Controls.Add(btnAddManual);
-        topBar.Controls.Add(btnBrowse);
+        topBar.Controls.Add(btnBrowse, 0, 0);
+        topBar.Controls.Add(_txtManualPath, 1, 0);
+        topBar.Controls.Add(_btnAddManual, 2, 0);
         Controls.Add(topBar);
 
         _lblSummary = new Label
         {
             Dock = DockStyle.Top,
             Height = 26,
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Italic),
-            ForeColor = Color.FromArgb(100, 116, 139),
-            Text = "Pilih minimal satu folder proyek lokal untuk dipantau."
+            Font = AppTheme.BodyCompact,
+            ForeColor = AppTheme.InkSecondary,
+            Text = "Pilih minimal satu folder proyek lokal untuk dipantau.",
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false
         };
         Controls.Add(_lblSummary);
 
@@ -108,10 +108,21 @@ public class FolderListPanel : Panel
         {
             Dock = DockStyle.Fill,
             AutoScroll = true,
-            Padding = new Padding(0, 4, 0, 0)
+            BackColor = AppTheme.Canvas,
+            Padding = new Padding(0, AppTheme.SpaceXs, 0, 0)
         };
         Controls.Add(_listContainer);
         _listContainer.BringToFront();
+    }
+
+    private async Task AddManualPathAsync()
+    {
+        var path = _txtManualPath.Text.Trim();
+        if (!string.IsNullOrEmpty(path))
+        {
+            await AddFolderAsync(path);
+            _txtManualPath.Text = string.Empty;
+        }
     }
 
     private async Task HandleBrowseClickAsync()
@@ -153,7 +164,6 @@ public class FolderListPanel : Panel
                 Error = "Folder tidak ditemukan"
             };
 
-            // Remove existing duplicate if path was already present
             _folders.RemoveAll(f => f.Path.Equals(result.Path, StringComparison.OrdinalIgnoreCase)
                                  || f.Path.Equals(cleanPath, StringComparison.OrdinalIgnoreCase));
             _folders.Add(result);
@@ -198,7 +208,6 @@ public class FolderListPanel : Panel
         }
         catch
         {
-            // Fallback: add items as missing
             foreach (var p in list)
             {
                 _folders.Add(new FolderValidationResult { Path = p, Exists = false, Error = "Belum divalidasi" });
@@ -217,13 +226,13 @@ public class FolderListPanel : Panel
     {
         if (HasValidFolders)
         {
-            _lblSummary.Text = $"✅ {ValidFolderCount} folder proyek valid terdaftar.";
-            _lblSummary.ForeColor = Color.FromArgb(22, 101, 52);
+            _lblSummary.Text = $"{ValidFolderCount} folder proyek valid terdaftar.";
+            _lblSummary.ForeColor = AppTheme.Success.Ink;
         }
         else
         {
-            _lblSummary.Text = "⚠️ Minimal satu folder proyek valid harus ditambahkan untuk melanjutkan.";
-            _lblSummary.ForeColor = Color.FromArgb(185, 28, 28);
+            _lblSummary.Text = "Minimal satu folder proyek valid harus ditambahkan untuk melanjutkan.";
+            _lblSummary.ForeColor = AppTheme.DangerText;
         }
 
         GateStateChanged?.Invoke(this, EventArgs.Empty);
@@ -237,8 +246,15 @@ public class FolderListPanel : Panel
         for (int i = _folders.Count - 1; i >= 0; i--)
         {
             var item = _folders[i];
-            var card = CreateFolderCard(item);
-            _listContainer.Controls.Add(card);
+            var wrapper = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 56,
+                BackColor = AppTheme.Canvas,
+                Padding = new Padding(0, 0, 0, AppTheme.SpaceSm)
+            };
+            wrapper.Controls.Add(CreateFolderCard(item));
+            _listContainer.Controls.Add(wrapper);
         }
 
         _listContainer.ResumeLayout(true);
@@ -246,89 +262,83 @@ public class FolderListPanel : Panel
 
     private Control CreateFolderCard(FolderValidationResult item)
     {
-        var card = new Panel
+        var card = new TableLayoutPanel
         {
-            Dock = DockStyle.Top,
-            Height = 48,
-            BackColor = Color.FromArgb(248, 250, 252),
-            Margin = new Padding(0, 0, 0, 8),
-            Padding = new Padding(12, 8, 12, 8)
+            Dock = DockStyle.Fill,
+            ColumnCount = 4,
+            RowCount = 1,
+            BackColor = AppTheme.Surface,
+            CellBorderStyle = TableLayoutPanelCellBorderStyle.None,
+            Padding = new Padding(AppTheme.SpaceMd, AppTheme.SpaceXs, AppTheme.SpaceSm, AppTheme.SpaceXs)
         };
-
-        var btnRemove = new Button
+        card.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        card.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        card.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        card.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        card.Paint += (_, e) =>
         {
-            Text = "✕",
-            Dock = DockStyle.Right,
-            Width = 32,
-            Height = 32,
-            BackColor = Color.Transparent,
-            ForeColor = Color.FromArgb(153, 27, 27),
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font(Font.FontFamily, 9.5f, FontStyle.Bold),
-            Cursor = Cursors.Hand
+            using var pen = new Pen(AppTheme.Border);
+            e.Graphics.DrawRectangle(pen, 0, 0, card.Width - 1, card.Height - 1);
         };
-        btnRemove.FlatAppearance.BorderSize = 0;
-        btnRemove.Click += (_, _) => RemoveFolder(item.Path);
-
-        var gitBadge = new Label
-        {
-            Dock = DockStyle.Right,
-            AutoSize = true,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Bold),
-            TextAlign = ContentAlignment.MiddleCenter,
-            Padding = new Padding(6, 4, 6, 4)
-        };
-
-        if (item.IsGit)
-        {
-            gitBadge.Text = "🔀 Git repo";
-            gitBadge.ForeColor = Color.FromArgb(30, 64, 175);
-            gitBadge.BackColor = Color.FromArgb(219, 234, 254);
-        }
-        else
-        {
-            gitBadge.Text = "📁 Non-Git";
-            gitBadge.ForeColor = Color.FromArgb(100, 116, 139);
-            gitBadge.BackColor = Color.FromArgb(241, 245, 249);
-        }
-
-        var statusBadge = new Label
-        {
-            Dock = DockStyle.Right,
-            AutoSize = true,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Bold),
-            TextAlign = ContentAlignment.MiddleCenter,
-            Padding = new Padding(6, 4, 6, 4),
-            Margin = new Padding(0, 0, 6, 0)
-        };
-
-        if (item.IsValid)
-        {
-            statusBadge.Text = "✅ Siap";
-            statusBadge.ForeColor = Color.FromArgb(22, 101, 52);
-            statusBadge.BackColor = Color.FromArgb(220, 252, 231);
-        }
-        else
-        {
-            statusBadge.Text = $"❌ {item.Error ?? "Tidak valid"}";
-            statusBadge.ForeColor = Color.FromArgb(153, 27, 27);
-            statusBadge.BackColor = Color.FromArgb(254, 226, 226);
-        }
 
         var pathLabel = new Label
         {
             Text = item.Path,
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(15, 23, 42),
+            Font = AppTheme.BodyCompact,
+            ForeColor = AppTheme.InkPrimary,
             Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleLeft,
-            AutoEllipsis = true
+            AutoEllipsis = true,
+            UseMnemonic = false
         };
 
-        card.Controls.Add(pathLabel);
-        card.Controls.Add(statusBadge);
-        card.Controls.Add(gitBadge);
-        card.Controls.Add(btnRemove);
+        var statusBadge = new Label
+        {
+            AutoSize = true,
+            Anchor = AnchorStyles.Right,
+            Margin = new Padding(AppTheme.SpaceSm, 0, AppTheme.SpaceXs, 0),
+            UseMnemonic = false
+        };
+        if (item.IsValid)
+        {
+            AppTheme.StyleStatusPill(statusBadge, AppTheme.Success, "Siap");
+        }
+        else
+        {
+            AppTheme.StyleStatusPill(statusBadge, AppTheme.Danger, item.Error ?? "Tidak valid");
+        }
+
+        var gitBadge = new Label
+        {
+            AutoSize = true,
+            Anchor = AnchorStyles.Right,
+            Margin = new Padding(0, 0, AppTheme.SpaceSm, 0),
+            UseMnemonic = false
+        };
+        if (item.IsGit)
+        {
+            AppTheme.StyleStatusPill(gitBadge, AppTheme.Info, "Git repo");
+        }
+        else
+        {
+            AppTheme.StyleStatusPill(gitBadge, AppTheme.Neutral, "Non-Git");
+        }
+
+        var btnRemove = new Button
+        {
+            Text = "×",
+            Width = 30,
+            Height = 28,
+            Anchor = AnchorStyles.Right,
+            Margin = Padding.Empty
+        };
+        AppTheme.StyleIconButton(btnRemove, $"Hapus folder {item.Path}");
+        btnRemove.Click += (_, _) => RemoveFolder(item.Path);
+
+        card.Controls.Add(pathLabel, 0, 0);
+        card.Controls.Add(statusBadge, 1, 0);
+        card.Controls.Add(gitBadge, 2, 0);
+        card.Controls.Add(btnRemove, 3, 0);
 
         return card;
     }

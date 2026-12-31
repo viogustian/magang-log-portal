@@ -71,16 +71,18 @@ public class SourcesSettingsDto
 public class LlmSettingsDto
 {
     [JsonPropertyName("provider")]
-    public string Provider { get; set; } = "gemini";
+    public string Provider { get; set; } = "agy";
 
     [JsonPropertyName("model")]
-    public string Model { get; set; } = "gemini-3.5-flash";
+    public string Model { get; set; } = string.Empty;
 
+    [JsonPropertyName("timeout_seconds")]
+    public int TimeoutSeconds { get; set; } = 120;
+
+    // Temporary nullable compatibility field for SettingsForm until Tickets 10/11 remove Gemini UI.
     [JsonPropertyName("api_key")]
-    public string ApiKey { get; set; } = string.Empty;
-
-    [JsonPropertyName("temperature")]
-    public double Temperature { get; set; } = 0.2;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ApiKey { get; set; } = null;
 
     [JsonPropertyName("max_input_tokens")]
     public int MaxInputTokens { get; set; } = 6000;

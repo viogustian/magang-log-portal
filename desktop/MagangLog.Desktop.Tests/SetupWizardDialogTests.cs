@@ -2,6 +2,7 @@ using System.Net;
 using MagangLog.Desktop.Forms;
 using MagangLog.Desktop.Models;
 using MagangLog.Desktop.Services;
+using MagangLog.Desktop.Theme;
 using Xunit;
 
 namespace MagangLog.Desktop.Tests;
@@ -201,7 +202,7 @@ public class SetupWizardDialogTests
 
             Control[] hostedPanels =
             [
-                dialog.GeminiCard,
+                dialog.AgyCard,
                 dialog.FolderPanel,
                 dialog.RolePanel,
                 dialog.FrequencyPanel,
@@ -231,13 +232,54 @@ public class SetupWizardDialogTests
                     $"Step {step} hosted panel Top ({hostedPanels[step].Top}) < subtitle Bottom ({subtitleLabel.Bottom}).");
             }
 
-            // Step 0 additionally stacks RequirementListPanel below GeminiCredentialsCard
+            // Step 0 additionally stacks RequirementListPanel below AgyCliStatusCard
             dialog.GoToStep(0);
             dialog.StepPanels[0].PerformLayout();
             Assert.True(
-                dialog.RequirementPanel.Top >= dialog.GeminiCard.Bottom,
-                $"RequirementPanel Top ({dialog.RequirementPanel.Top}) < GeminiCard Bottom ({dialog.GeminiCard.Bottom}).");
+                dialog.RequirementPanel.Top >= dialog.AgyCard.Bottom,
+                $"RequirementPanel Top ({dialog.RequirementPanel.Top}) < AgyCard Bottom ({dialog.AgyCard.Bottom}).");
         });
+    }
+
+    [Fact]
+    public void TestDialogKeyboardAccessibilityAndThemeCopyStandards()
+    {
+        RunSta(() =>
+        {
+            var handler = new MockHttpMessageHandler("""{"current_step": 0, "completed_steps": [], "step_data": {}}""");
+            var client = new BackendApiClient(new HttpClient(handler));
+
+            using var dialog = new SetupWizardDialog(client);
+
+            Assert.Same(dialog.CancelActionButton, dialog.CancelButton);
+            Assert.Same(dialog.NextButton, dialog.AcceptButton);
+            Assert.DoesNotContain("\u2014", dialog.Text);
+
+            var inactiveContrast = AppTheme.GetContrastRatio(AppTheme.InkMuted, AppTheme.SurfaceSubtle);
+            Assert.True(inactiveContrast >= 4.5, $"Inactive step contrast {inactiveContrast:F2}:1 is below WCAG AA 4.5:1.");
+
+            string[] forbiddenTokens = ["\u2014", "\u2728", "\u2705", "\u274C", "\u26A0", "\uD83D", "\uD83E"];
+            foreach (var ctrl in CollectControls(dialog))
+            {
+                if (string.IsNullOrEmpty(ctrl.Text)) continue;
+                foreach (var token in forbiddenTokens)
+                {
+                    Assert.DoesNotContain(token, ctrl.Text);
+                }
+            }
+        });
+    }
+
+    private static IEnumerable<Control> CollectControls(Control root)
+    {
+        yield return root;
+        foreach (Control child in root.Controls)
+        {
+            foreach (var nested in CollectControls(child))
+            {
+                yield return nested;
+            }
+        }
     }
 
     [Fact]

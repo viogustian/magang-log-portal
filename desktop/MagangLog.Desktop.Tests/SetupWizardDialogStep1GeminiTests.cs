@@ -1,6 +1,7 @@
 #pragma warning disable xUnit1031
 
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using MagangLog.Desktop.Forms;
 using MagangLog.Desktop.Models;
@@ -44,7 +45,7 @@ public class SetupWizardDialogStep1GeminiTests
     """;
 
     [Fact]
-    public async Task SetupWizard_Step1_EmptyGeminiKeyBlocksGate()
+    public async Task SetupWizard_Step1_UnreadyAgyBlocksGateEvenWhenRequirementsOk()
     {
         await RunStaAsync(async () =>
         {
@@ -54,16 +55,23 @@ public class SetupWizardDialogStep1GeminiTests
             using var dialog = new SetupWizardDialog(client);
             await dialog.RequirementPanel.LoadRequirementsAsync();
 
-            dialog.GeminiApiKey = string.Empty;
+            dialog.AgyCard.ApplyStatus(new AgyStatusResponse
+            {
+                Installed = true,
+                Authenticated = false,
+                Version = "1.6.6",
+                Status = "not_authenticated",
+                Message = "Belum login."
+            });
             dialog.EvaluateGateState();
 
             Assert.False(dialog.NextButton.Enabled);
-            Assert.Contains("Google AI Studio API Key", dialog.StatusLabel.Text);
+            Assert.Contains("Antigravity CLI", dialog.StatusLabel.Text);
         });
     }
 
     [Fact]
-    public async Task SetupWizard_Step1_SupplyingGeminiKeyEnablesGate()
+    public async Task SetupWizard_Step1_ReadyAgyAndRequirementsEnableGate()
     {
         await RunStaAsync(async () =>
         {
@@ -73,7 +81,14 @@ public class SetupWizardDialogStep1GeminiTests
             using var dialog = new SetupWizardDialog(client);
             await dialog.RequirementPanel.LoadRequirementsAsync();
 
-            dialog.GeminiApiKey = "AIzaSyTestValid12345";
+            dialog.AgyCard.ApplyStatus(new AgyStatusResponse
+            {
+                Installed = true,
+                Authenticated = true,
+                Version = "1.6.6",
+                Account = "intern@example.com",
+                Status = "ready"
+            });
             dialog.EvaluateGateState();
 
             Assert.True(dialog.NextButton.Enabled);
@@ -82,7 +97,7 @@ public class SetupWizardDialogStep1GeminiTests
     }
 
     [Fact]
-    public async Task SetupWizard_Step1_AdvancingToStep2_SavesKeyAndModelToState()
+    public async Task SetupWizard_Step1_AdvancingToStep2_SavesAgyModelAndReadyToState()
     {
         await RunStaAsync(async () =>
         {
@@ -90,34 +105,39 @@ public class SetupWizardDialogStep1GeminiTests
             var client = new BackendApiClient(new HttpClient(handler));
 
             using var dialog = new SetupWizardDialog(client);
-            dialog.GeminiApiKey = "AIzaSyOnboardingKey";
-            dialog.GeminiCard.SelectedModel = "gemini-3.8-flash";
+            dialog.AgyCard.ApplyStatus(new AgyStatusResponse
+            {
+                Installed = true,
+                Authenticated = true,
+                Version = "1.6.6",
+                Account = "intern@example.com",
+                Status = "ready"
+            });
+            dialog.AgyCard.SelectedModel = "gemini-2.5-pro";
 
             await dialog.HandleNextClickAsync();
 
             Assert.Equal(1, dialog.CurrentStep);
-            Assert.Equal("AIzaSyOnboardingKey", dialog.State.GeminiApiKey);
-            Assert.Equal("gemini-3.8-flash", dialog.State.GeminiModel);
+            Assert.True(dialog.State.AgyReady);
+            Assert.Equal("gemini-2.5-pro", dialog.State.AgyModel);
         });
     }
 
     [Fact]
-    public async Task SetupWizard_Step1_PropagatesKeyToRolePanelForPrediction()
+    public async Task SetupWizard_Step3_PredictsProfileWithoutApiKeyField()
     {
         await RunStaAsync(async () =>
         {
-            string? capturedApiKey = null;
+            string? capturedBody = null;
             var handler = new MockHttpMessageHandler(req =>
             {
                 if (req.RequestUri!.AbsolutePath.EndsWith("/predict-profile"))
                 {
-                    var body = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
-                    var parsed = JsonSerializer.Deserialize<PredictProfileRequest>(body, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                    capturedApiKey = parsed?.ApiKey;
+                    capturedBody = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
 
                     var respJson = """
                     {
-                        "source": "gemini",
+                        "source": "agy",
                         "profile": {
                             "profile_name": "Software Engineer",
                             "natural_description": "Coding",
@@ -133,7 +153,7 @@ public class SetupWizardDialogStep1GeminiTests
                     """;
                     return new HttpResponseMessage(HttpStatusCode.OK)
                     {
-                        Content = new StringContent(respJson, System.Text.Encoding.UTF8, "application/json")
+                        Content = new StringContent(respJson, Encoding.UTF8, "application/json")
                     };
                 }
                 return new HttpResponseMessage(HttpStatusCode.OK);
@@ -142,23 +162,19 @@ public class SetupWizardDialogStep1GeminiTests
             var client = new BackendApiClient(new HttpClient(handler));
             using var dialog = new SetupWizardDialog(client);
 
-            // Step 1: Input API Key
-            dialog.GeminiApiKey = "AIzaSyKeyForPrediction";
-            await dialog.HandleNextClickAsync(); // Advances to Step 1 (Folders)
-
-            // Step 2: Advances to Step 2 (Role)
             dialog.GoToStep(2);
-
             dialog.RolePanel.Description = "Developing backend APIs";
             await dialog.RolePanel.PredictKeywordsAsync();
 
-            Assert.Equal("AIzaSyKeyForPrediction", capturedApiKey);
+            Assert.NotNull(capturedBody);
+            Assert.DoesNotContain("api_key", capturedBody);
             Assert.Equal("Software Engineer", dialog.RolePanel.KeywordPanel.ProfileName);
+            Assert.Contains("Antigravity CLI", dialog.RolePanel.WarningBannerText);
         });
     }
 
     [Fact]
-    public async Task SetupWizard_Step6_PersistsGeminiKeyToSaveConfig()
+    public async Task SetupWizard_Step6_PersistsAgyProviderAndModelWithoutApiKey()
     {
         await RunStaAsync(async () =>
         {
@@ -170,31 +186,34 @@ public class SetupWizardDialogStep1GeminiTests
                     capturedPayload = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
                     return new HttpResponseMessage(HttpStatusCode.OK)
                     {
-                        Content = new StringContent("""{"success": true, "saved_at": "2026-11-10T00:00:00Z"}""", System.Text.Encoding.UTF8, "application/json")
+                        Content = new StringContent("""{"success": true, "saved_at": "2026-11-10T00:00:00Z"}""", Encoding.UTF8, "application/json")
                     };
                 }
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = new StringContent("""{"success": true}""", System.Text.Encoding.UTF8, "application/json")
+                    Content = new StringContent("""{"success": true}""", Encoding.UTF8, "application/json")
                 };
             });
 
             var client = new BackendApiClient(new HttpClient(handler));
             using var dialog = new SetupWizardDialog(client);
 
-            dialog.State.GeminiApiKey = "AIzaSyPersistedFinalKey";
-            dialog.State.GeminiModel = "gemini-3.5-flash";
+            dialog.State.AgyReady = true;
+            dialog.State.AgyModel = "gemini-2.5-pro";
             dialog.State.ProjectFolders = new List<string> { @"C:\Repo" };
             dialog.State.ProfileName = "Engineer";
             dialog.State.Keywords = new List<string> { "Code.exe" };
 
-            // Jump to final step (5)
             dialog.GoToStep(5);
             await dialog.HandleNextClickAsync();
 
             Assert.NotNull(capturedPayload);
-            Assert.Contains("AIzaSyPersistedFinalKey", capturedPayload);
-            Assert.Contains("gemini-3.5-flash", capturedPayload);
+            using var doc = JsonDocument.Parse(capturedPayload);
+            var llm = doc.RootElement.GetProperty("llm");
+            Assert.Equal("agy", llm.GetProperty("provider").GetString());
+            Assert.Equal("gemini-2.5-pro", llm.GetProperty("model").GetString());
+            Assert.False(llm.TryGetProperty("api_key", out _));
+            Assert.False(llm.TryGetProperty("temperature", out _));
         });
     }
 }
