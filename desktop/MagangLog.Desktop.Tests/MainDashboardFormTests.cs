@@ -164,7 +164,7 @@ public class MainDashboardFormTests
             await form!.RefreshStatusAsync();
 
             Assert.Equal(Models.DashboardStatus.SiapReview, form.StatusBanner.CurrentStatus);
-            Assert.Equal("🔵 SIAP REVIEW", form.StatusBanner.StatusBadgeLabel.Text);
+            Assert.Equal("Siap Ditinjau", form.StatusBanner.StatusBadgeLabel.Text);
             Assert.False(form.StatusBanner.IsOffline);
         }
         finally
@@ -331,7 +331,7 @@ public class MainDashboardFormTests
 
             Assert.Equal(Models.DashboardStatus.Offline, form.StatusBanner.CurrentStatus);
             Assert.True(form.StatusBanner.IsOffline);
-            Assert.Equal("⚠️ Backend tidak terhubung", form.StatusBanner.StatusBadgeLabel.Text);
+            Assert.Equal("Server Offline", form.StatusBanner.StatusBadgeLabel.Text);
             Assert.False(form.StatusBanner.RunPipelineButton.Enabled);
         }
         finally
@@ -412,7 +412,7 @@ public class MainDashboardFormTests
             await form!.RunPipelineManualAsync();
 
             Assert.Equal(Models.DashboardStatus.SiapReview, form.StatusBanner.CurrentStatus);
-            Assert.Equal("🔵 SIAP REVIEW", form.StatusBanner.StatusBadgeLabel.Text);
+            Assert.Equal("Siap Ditinjau", form.StatusBanner.StatusBadgeLabel.Text);
         }
         finally
         {
@@ -745,6 +745,137 @@ public class MainDashboardFormTests
             var infoLabels = infoStack.Controls.OfType<Label>().ToList();
             Assert.Equal(2, infoLabels.Count);
             Assert.True(infoLabels[1].Top >= infoLabels[0].Bottom);
+        });
+    }
+
+    [Fact]
+    public void TestMainDashboardForm_HeaderRemovesWizardButtonAndEmojis()
+    {
+        RunSta(() =>
+        {
+            var handler = new MockHttpMessageHandler("{}");
+            var client = new BackendApiClient(new HttpClient(handler));
+            using var form = new MainDashboardForm(client);
+
+            Assert.DoesNotContain("\u2014", form.Text);
+            var headerPanel = form.Controls.OfType<Panel>().First(p => p.Dock == DockStyle.Top && p != form.StatusBanner);
+            var headerLabels = headerPanel.Controls.OfType<Label>().ToList();
+            Assert.All(headerLabels, lbl => Assert.DoesNotContain("\u2014", lbl.Text));
+
+            var btnFlow = headerPanel.Controls.OfType<FlowLayoutPanel>().Single();
+            var buttonTexts = btnFlow.Controls.OfType<Button>().Select(b => b.Text).ToList();
+
+            Assert.DoesNotContain(buttonTexts, t => t.Contains("Setup Wizard", StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(2, buttonTexts.Count);
+            Assert.Contains("Pengaturan", buttonTexts);
+            Assert.Contains("Tentang", buttonTexts);
+            Assert.All(buttonTexts, t => Assert.False(t.Any(c => c > 127), $"Unexpected non-ASCII glyph in '{t}'"));
+        });
+    }
+
+    [Fact]
+    public async Task TestRefreshStatusAsync_ShowsInitialLoadingStateOnlyWhilePending()
+    {
+        var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handler = new DelayedMockHandler(gate.Task);
+        var client = new BackendApiClient(new HttpClient(handler));
+
+        MainDashboardForm? form = null;
+        RunSta(() =>
+        {
+            form = new MainDashboardForm(client);
+        });
+
+        try
+        {
+            var refreshTask = form!.RefreshStatusAsync();
+            Assert.True(form.IsLoading);
+            Assert.True(form.StatusBanner.IsLoading);
+            Assert.Equal(Controls.StatusBannerPanel.LoadingBadgeText, form.StatusBanner.StatusBadgeLabel.Text);
+
+            gate.SetResult(true);
+            await refreshTask;
+
+            Assert.False(form.IsLoading);
+            Assert.False(form.StatusBanner.IsLoading);
+        }
+        finally
+        {
+            form?.Dispose();
+        }
+    }
+
+    private sealed class DelayedMockHandler : HttpMessageHandler
+    {
+        private readonly Task _gate;
+
+        public DelayedMockHandler(Task gate)
+        {
+            _gate = gate;
+        }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await _gate;
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json")
+            };
+        }
+    }
+
+    [Fact]
+    public void TestMainDashboardForm_FirstRunCancelNotifiesAndClosesCleanly()
+    {
+        RunSta(() =>
+        {
+            var handler = new MockHttpMessageHandler("{}");
+            var client = new BackendApiClient(new HttpClient(handler));
+            using var form = new MainDashboardForm(client)
+            {
+                ConfigFilePath = "missing_first_run_config.yaml",
+                OnboardingComplete = false
+            };
+
+            string? shownNotice = null;
+            bool closed = false;
+            form.FirstRunWizardLauncher = () => DialogResult.Cancel;
+            form.NoticeShower = msg => shownNotice = msg;
+            form.AppCloser = () => closed = true;
+
+            var canContinue = form.HandleFirstRunOnboardingIfNeeded();
+
+            Assert.False(canContinue);
+            Assert.NotNull(shownNotice);
+            Assert.True(closed);
+        });
+    }
+
+    [Fact]
+    public void TestMainDashboardForm_FirstRunCompletedProceedsToDashboard()
+    {
+        RunSta(() =>
+        {
+            var handler = new MockHttpMessageHandler("{}");
+            var client = new BackendApiClient(new HttpClient(handler));
+            using var form = new MainDashboardForm(client)
+            {
+                ConfigFilePath = "missing_first_run_config.yaml",
+                OnboardingComplete = false
+            };
+
+            bool closed = false;
+            form.FirstRunWizardLauncher = () =>
+            {
+                form.OnboardingComplete = true;
+                return DialogResult.OK;
+            };
+            form.AppCloser = () => closed = true;
+
+            var canContinue = form.HandleFirstRunOnboardingIfNeeded();
+
+            Assert.True(canContinue);
+            Assert.False(closed);
         });
     }
 }

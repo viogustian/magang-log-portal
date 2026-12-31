@@ -2,6 +2,7 @@ using System.Diagnostics;
 using MagangLog.Desktop.Controls;
 using MagangLog.Desktop.Models;
 using MagangLog.Desktop.Services;
+using MagangLog.Desktop.Theme;
 
 namespace MagangLog.Desktop.Forms;
 
@@ -13,9 +14,9 @@ public class MainDashboardForm : Form
 {
     private readonly BackendApiClient _apiClient;
     private readonly Label _lblTitle;
-    private readonly Button _btnOpenWizard;
     private readonly Button _btnSettings;
     private readonly Button _btnAbout;
+    private bool _hasCompletedInitialLoad = false;
 
     public StatusBannerPanel StatusBanner { get; }
     public SplitContainer MainSplitContainer { get; }
@@ -27,12 +28,16 @@ public class MainDashboardForm : Form
     public System.Windows.Forms.Timer PollingTimer { get; }
 
     public bool OnboardingComplete { get; set; } = false;
+    public bool IsLoading { get; private set; } = false;
     public string ConfigFilePath { get; set; } = "config/config.yaml";
     public string PortalUrl { get; set; } = "https://monev.maganghub.kemnaker.go.id/dashboard/riwayat";
 
     public Action<DayDetailForm>? DayDetailShower { get; set; }
     public Action<AboutForm>? AboutDialogShower { get; set; }
     public Action<SettingsForm>? SettingsDialogShower { get; set; }
+    public Func<DialogResult>? FirstRunWizardLauncher { get; set; }
+    public Action<string>? NoticeShower { get; set; }
+    public Action? AppCloser { get; set; }
 
     public Action<string> UrlOpener { get; set; } = url =>
     {
@@ -58,30 +63,38 @@ public class MainDashboardForm : Form
     {
         _apiClient = apiClient ?? new BackendApiClient();
 
-        Text = "Local Dashboard — Magang Log";
+        Text = "Magang Log: Local Dashboard";
         StartPosition = FormStartPosition.CenterScreen;
         Size = new Size(1024, 720);
         MinimumSize = new Size(800, 600);
-        BackColor = Color.FromArgb(248, 250, 252);
+        AppTheme.StyleForm(this);
         AppIconHelper.ApplyTo(this);
 
         // 1. Header Bar (Dock Top)
         var headerPanel = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 58,
-            BackColor = Color.White,
-            Padding = new Padding(24, 12, 24, 12)
+            Height = 56,
+            BackColor = AppTheme.Surface,
+            Padding = new Padding(AppTheme.SpaceXl, AppTheme.SpaceMd, AppTheme.SpaceXl, AppTheme.SpaceMd)
+        };
+        headerPanel.Paint += (_, e) =>
+        {
+            if (headerPanel.Width > 0 && headerPanel.Height > 0)
+            {
+                using var pen = new Pen(AppTheme.Border, 1);
+                e.Graphics.DrawLine(pen, 0, headerPanel.Height - 1, headerPanel.Width, headerPanel.Height - 1);
+            }
         };
 
         _lblTitle = new Label
         {
-            Text = "Magang Log — Local Dashboard",
-            Font = new Font(Font.FontFamily, 13f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(15, 23, 42),
+            Text = "Magang Log: Local Dashboard",
+            Font = AppTheme.Title,
+            ForeColor = AppTheme.InkPrimary,
             Dock = DockStyle.Left,
             AutoSize = true,
-            Padding = new Padding(8, 0, 0, 0),
+            Padding = new Padding(AppTheme.SpaceSm, 0, 0, 0),
             TextAlign = ContentAlignment.MiddleLeft
         };
 
@@ -93,8 +106,8 @@ public class MainDashboardForm : Form
             {
                 Image = appLogo,
                 SizeMode = PictureBoxSizeMode.Zoom,
-                Width = 34,
-                Height = 34,
+                Width = 32,
+                Height = 32,
                 Dock = DockStyle.Left,
                 BackColor = Color.Transparent
             };
@@ -107,60 +120,34 @@ public class MainDashboardForm : Form
             FlowDirection = FlowDirection.RightToLeft,
             AutoSize = true,
             BackColor = Color.Transparent,
-            WrapContents = false
+            WrapContents = false,
+            Margin = Padding.Empty
         };
-
-        _btnOpenWizard = new Button
-        {
-            Text = "Buka Setup Wizard",
-            Height = 32,
-            AutoSize = true,
-            Padding = new Padding(12, 0, 12, 0),
-            BackColor = Color.FromArgb(241, 245, 249),
-            ForeColor = Color.FromArgb(30, 41, 59),
-            FlatStyle = FlatStyle.Flat,
-            Cursor = Cursors.Hand,
-            Margin = new Padding(6, 0, 0, 0),
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Regular)
-        };
-        _btnOpenWizard.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
-        _btnOpenWizard.Click += (_, _) => LaunchSetupWizard();
 
         _btnSettings = new Button
         {
-            Text = "Pengaturan ⚙️",
+            Text = "Pengaturan",
             Height = 32,
             AutoSize = true,
-            Padding = new Padding(12, 0, 12, 0),
-            BackColor = Color.FromArgb(241, 245, 249),
-            ForeColor = Color.FromArgb(30, 41, 59),
-            FlatStyle = FlatStyle.Flat,
-            Cursor = Cursors.Hand,
-            Margin = new Padding(6, 0, 0, 0),
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Regular)
+            Padding = new Padding(AppTheme.SpaceMd, 0, AppTheme.SpaceMd, 0),
+            Margin = new Padding(AppTheme.SpaceSm, 0, 0, 0)
         };
-        _btnSettings.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+        AppTheme.StyleSecondaryButton(_btnSettings);
         _btnSettings.Click += (_, _) => LaunchSettings();
 
         _btnAbout = new Button
         {
-            Text = "Tentang ℹ️",
+            Text = "Tentang",
             Height = 32,
             AutoSize = true,
-            Padding = new Padding(12, 0, 12, 0),
-            BackColor = Color.FromArgb(241, 245, 249),
-            ForeColor = Color.FromArgb(30, 41, 59),
-            FlatStyle = FlatStyle.Flat,
-            Cursor = Cursors.Hand,
-            Margin = new Padding(6, 0, 0, 0),
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Regular)
+            Padding = new Padding(AppTheme.SpaceMd, 0, AppTheme.SpaceMd, 0),
+            Margin = new Padding(AppTheme.SpaceSm, 0, 0, 0)
         };
-        _btnAbout.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+        AppTheme.StyleSecondaryButton(_btnAbout);
         _btnAbout.Click += (_, _) => LaunchAbout();
 
-        headerBtnFlow.Controls.Add(_btnOpenWizard);
-        headerBtnFlow.Controls.Add(_btnSettings);
         headerBtnFlow.Controls.Add(_btnAbout);
+        headerBtnFlow.Controls.Add(_btnSettings);
 
         headerPanel.Controls.Add(_lblTitle);
         if (picLogo != null)
@@ -169,7 +156,7 @@ public class MainDashboardForm : Form
         }
         headerPanel.Controls.Add(headerBtnFlow);
 
-        // 2. Status Hero Banner (Dock Top below Header)
+        // 2. Compact Status Strip (Dock Top below Header)
         StatusBanner = new StatusBannerPanel();
         StatusBanner.OpenPortalButton.Click += (_, _) => OpenPortal();
         StatusBanner.RunPipelineButton.Click += async (_, _) => await RunPipelineManualAsync();
@@ -185,14 +172,20 @@ public class MainDashboardForm : Form
         DayDetailShower = form => form.ShowDialog(this);
         AboutDialogShower = form => form.ShowDialog(this);
         SettingsDialogShower = form => form.ShowDialog(this);
+        NoticeShower = message => MessageBox.Show(
+            message,
+            "Setup Awal Belum Selesai",
+            MessageBoxButtons.OK,
+            MessageBoxIcon.Information);
+        AppCloser = Close;
 
         // 4. Middle Responsive Content (SplitContainer)
         MainSplitContainer = new SplitContainer
         {
             Dock = DockStyle.Fill,
             Orientation = Orientation.Vertical,
-            SplitterWidth = 8,
-            BackColor = Color.FromArgb(241, 245, 249)
+            SplitterWidth = AppTheme.SpaceSm,
+            BackColor = AppTheme.Canvas
         };
 
         // Left Panel (Panel1: Draft Editor & Quick Notes Fallback)
@@ -234,9 +227,9 @@ public class MainDashboardForm : Form
     {
         base.OnLoad(e);
 
-        if (IsOnboardingRequired())
+        if (!HandleFirstRunOnboardingIfNeeded())
         {
-            LaunchSetupWizard();
+            return;
         }
 
         PollingTimer.Start();
@@ -244,11 +237,44 @@ public class MainDashboardForm : Form
     }
 
     /// <summary>
-    /// Fetch today's status from backend and refresh status banner.
-    /// Safely catches network exceptions and sets banner to offline status.
+    /// Runs SetupWizard automatically on first launch when configuration does not exist.
+    /// If canceled before saving configuration, notifies the user and closes cleanly.
+    /// </summary>
+    public bool HandleFirstRunOnboardingIfNeeded()
+    {
+        if (!IsOnboardingRequired())
+        {
+            return true;
+        }
+
+        var result = FirstRunWizardLauncher != null
+            ? FirstRunWizardLauncher()
+            : LaunchSetupWizard(refreshOnSuccess: false);
+
+        if (result != DialogResult.OK && IsOnboardingRequired())
+        {
+            NoticeShower?.Invoke(
+                "Konfigurasi awal belum diselesaikan. Aplikasi akan ditutup. " +
+                "Jalankan kembali Magang Log Portal untuk menyelesaikan Setup Wizard.");
+            AppCloser?.Invoke();
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Fetch today's status from backend and refresh status strip.
+    /// Safely catches network exceptions and sets strip to offline status.
     /// </summary>
     public async Task RefreshStatusAsync()
     {
+        bool showInitialLoading = !_hasCompletedInitialLoad;
+        IsLoading = true;
+        if (showInitialLoading)
+        {
+            StatusBanner.SetLoading(true);
+        }
         try
         {
             var statusTask = _apiClient.GetTodayStatusAsync();
@@ -284,6 +310,15 @@ public class MainDashboardForm : Form
             EvidencePanel.SetEvidenceItems(null);
             DraftEditor.LoadEntry(null);
             SetDashboardMode(DashboardMode.DraftEditor);
+        }
+        finally
+        {
+            _hasCompletedInitialLoad = true;
+            IsLoading = false;
+            if (showInitialLoading && StatusBanner.IsLoading)
+            {
+                StatusBanner.SetLoading(false);
+            }
         }
     }
 
@@ -408,14 +443,19 @@ public class MainDashboardForm : Form
     /// <summary>
     /// Display SetupWizardDialog modally within the context of the main dashboard.
     /// </summary>
-    public DialogResult LaunchSetupWizard()
+    public DialogResult LaunchSetupWizard() => LaunchSetupWizard(refreshOnSuccess: true);
+
+    private DialogResult LaunchSetupWizard(bool refreshOnSuccess)
     {
         using var wizard = new SetupWizardDialog(_apiClient);
         var result = wizard.ShowDialog(this);
         if (result == DialogResult.OK)
         {
             OnboardingComplete = true;
-            _ = RefreshStatusAsync();
+            if (refreshOnSuccess)
+            {
+                _ = RefreshStatusAsync();
+            }
         }
         return result;
     }
