@@ -69,6 +69,20 @@ export interface CreateNoteResponse {
   created_at: string;
 }
 
+export interface EvidenceItem {
+  id: string;
+  source: string;
+  kind: string;
+  ts: string;
+  title: string;
+  detail: string;
+  strength: "strong" | "weak";
+}
+
+interface EvidenceFeedResponse {
+  items: EvidenceItem[];
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly detail: string;
@@ -195,4 +209,12 @@ export async function createReflectionNote(
     method: "POST",
     body: JSON.stringify(payload),
   });
+}
+
+export async function fetchTodayEvidence(signal?: AbortSignal): Promise<EvidenceItem[]> {
+  const data = await requestJson<EvidenceFeedResponse>("/api/evidence/today", {
+    method: "GET",
+    signal,
+  });
+  return Array.isArray(data.items) ? data.items : [];
 }

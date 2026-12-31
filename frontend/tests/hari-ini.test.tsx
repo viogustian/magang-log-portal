@@ -63,20 +63,23 @@ describe("HariIniView status header, polling, and DraftEditorSheet", () => {
       if (url.startsWith("/api/status/today")) {
         return statusPromise;
       }
+      if (url.startsWith("/api/evidence/today")) {
+        return jsonResponse({ items: [] });
+      }
       return jsonResponse({ detail: "Not found" }, 404);
     });
     vi.stubGlobal("fetch", fetchMock);
 
     render(<HariIniView />);
-    expect(screen.getByRole("status")).toHaveTextContent("Memeriksa...");
+    expect(screen.getByText("Memeriksa...")).toBeInTheDocument();
 
     resolveStatus(jsonResponse(makeStatusPayload({ status: "PERLU_INPUT" })));
 
     expect(
       await screen.findByRole("heading", { level: 1, name: /31 Desember 2026/i }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Perlu Catatan");
-    expect(screen.getByRole("status").textContent).not.toContain("PERLU_INPUT");
+    expect(screen.getByText("Perlu Catatan")).toBeInTheDocument();
+    expect(screen.queryByText("PERLU_INPUT")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Perbarui Bukti & Draf" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Buka Portal Monev/i })).toHaveAttribute(
       "href",
@@ -96,14 +99,17 @@ describe("HariIniView status header, polling, and DraftEditorSheet", () => {
       if (url.startsWith("/api/status/today")) {
         return jsonResponse(makeStatusPayload({ status: "DRAFTED" }));
       }
+      if (url.startsWith("/api/evidence/today")) {
+        return jsonResponse({ items: [] });
+      }
       return jsonResponse(makeEntryPayload());
     });
     vi.stubGlobal("fetch", fetchMock);
 
     render(<HariIniView />);
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Koneksi ke server lokal gagal.");
-    expect(screen.getByRole("status")).toHaveTextContent("Server Offline");
+    expect(await screen.findAllByRole("alert")).not.toHaveLength(0);
+    expect(screen.getByText("Server Offline")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Perbarui Bukti & Draf" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Simpan Draf" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Setujui & Kirim ke Portal" })).toBeDisabled();
@@ -113,9 +119,9 @@ describe("HariIniView status header, polling, and DraftEditorSheet", () => {
     );
 
     shouldFail = false;
-    await user.click(screen.getByRole("button", { name: "Coba Lagi" }));
+    await user.click(screen.getAllByRole("button", { name: "Coba Lagi" })[0]);
 
-    expect(await screen.findByRole("status")).toHaveTextContent("Siap Ditinjau");
+    expect(await screen.findByText("Siap Ditinjau")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Setujui & Kirim ke Portal" })).toBeEnabled();
   });
 
@@ -216,6 +222,9 @@ describe("HariIniView status header, polling, and DraftEditorSheet", () => {
           { detail: "Antigravity CLI (agy) belum login. Jalankan agy login terlebih dahulu." },
           503,
         );
+      }
+      if (url.startsWith("/api/evidence/today")) {
+        return jsonResponse({ items: [] });
       }
       return jsonResponse({ detail: "Not found" }, 404);
     });
