@@ -759,4 +759,82 @@ public class BackendApiClient
             return false;
         }
     }
+
+    /// <summary>
+    /// Inspects Antigravity CLI (`agy`) installation and login status via GET /api/setup/agy-status.
+    /// </summary>
+    public virtual async Task<AgyStatusResponse?> GetAgyStatusAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var response = await _httpClient.GetAsync($"{_baseUrl}/api/setup/agy-status", cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            var json = await response.Content.ReadAsStringAsync(cancellationToken);
+            return JsonSerializer.Deserialize<AgyStatusResponse>(json, JsonOptions);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Fetches available Antigravity CLI models via GET /api/setup/agy-models.
+    /// </summary>
+    public virtual async Task<AgyModelsResponse?> GetAgyModelsAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var response = await _httpClient.GetAsync($"{_baseUrl}/api/setup/agy-models", cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            var json = await response.Content.ReadAsStringAsync(cancellationToken);
+            return JsonSerializer.Deserialize<AgyModelsResponse>(json, JsonOptions);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Launches interactive `agy login` flow via POST /api/setup/agy-login and returns updated auth status.
+    /// </summary>
+    public virtual async Task<AgyLoginResponse?> LaunchAgyLoginAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var content = new StringContent("{}", Encoding.UTF8, "application/json");
+            var response = await _httpClient.PostAsync($"{_baseUrl}/api/setup/agy-login", content, cancellationToken);
+            var json = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return new AgyLoginResponse
+                {
+                    Success = false,
+                    Authenticated = false,
+                    Message = ExtractErrorDetail(json, "Gagal meluncurkan login Antigravity CLI.")
+                };
+            }
+
+            return JsonSerializer.Deserialize<AgyLoginResponse>(json, JsonOptions)
+                   ?? new AgyLoginResponse { Success = false, Authenticated = false };
+        }
+        catch (Exception ex)
+        {
+            return new AgyLoginResponse
+            {
+                Success = false,
+                Authenticated = false,
+                Message = ex.Message
+            };
+        }
+    }
 }

@@ -786,5 +786,121 @@ public class BackendApiClientTests
         Assert.Equal(HttpMethod.Post, handler.SentRequests[0].Method);
         Assert.EndsWith("/api/portal/cancel-login", handler.SentRequests[0].RequestUri!.AbsolutePath);
     }
+
+    [Fact]
+    public async Task TestGetAgyStatusAsync_DeserializesContract()
+    {
+        var cannedJson = """
+        {
+            "installed": true,
+            "version": "1.6.6",
+            "executable_path": "C:\\agy\\bin\\agy.exe",
+            "authenticated": true,
+            "account": "intern@example.com",
+            "status": "ready",
+            "message": "Antigravity CLI v1.6.6 siap digunakan sebagai intern@example.com.",
+            "install_command": "irm https://antigravity.google/cli/install.ps1 | iex"
+        }
+        """;
+
+        var handler = new MockHttpMessageHandler(cannedJson);
+        var client = new BackendApiClient(new HttpClient(handler));
+
+        var result = await client.GetAgyStatusAsync();
+
+        Assert.NotNull(result);
+        Assert.True(result.Installed);
+        Assert.Equal("1.6.6", result.Version);
+        Assert.Equal(@"C:\agy\bin\agy.exe", result.ExecutablePath);
+        Assert.True(result.Authenticated);
+        Assert.Equal("intern@example.com", result.Account);
+        Assert.Equal("ready", result.Status);
+        Assert.Contains("irm https://antigravity.google/cli/install.ps1", result.InstallCommand);
+        Assert.Single(handler.SentRequests);
+        Assert.Equal(HttpMethod.Get, handler.SentRequests[0].Method);
+        Assert.EndsWith("/api/setup/agy-status", handler.SentRequests[0].RequestUri!.AbsolutePath);
+    }
+
+    [Fact]
+    public async Task TestGetAgyModelsAsync_DeserializesAutoAndModels()
+    {
+        var cannedJson = """
+        {
+            "models": [
+                {
+                    "id": "",
+                    "display_name": "Auto (Default agy CLI)",
+                    "is_recommended": true
+                },
+                {
+                    "id": "gemini-4-neon-high",
+                    "display_name": "Gemini Neon (High)",
+                    "is_recommended": false
+                }
+            ],
+            "active_model": "",
+            "source": "agy_cli"
+        }
+        """;
+
+        var handler = new MockHttpMessageHandler(cannedJson);
+        var client = new BackendApiClient(new HttpClient(handler));
+
+        var result = await client.GetAgyModelsAsync();
+
+        Assert.NotNull(result);
+        Assert.Equal("agy_cli", result.Source);
+        Assert.Equal(string.Empty, result.ActiveModel);
+        Assert.Equal(2, result.Models.Count);
+        Assert.Equal(string.Empty, result.Models[0].Id);
+        Assert.Equal("Auto (Default agy CLI)", result.Models[0].DisplayName);
+        Assert.True(result.Models[0].IsRecommended);
+        Assert.Equal("gemini-4-neon-high", result.Models[1].Id);
+        Assert.Single(handler.SentRequests);
+        Assert.Equal(HttpMethod.Get, handler.SentRequests[0].Method);
+        Assert.EndsWith("/api/setup/agy-models", handler.SentRequests[0].RequestUri!.AbsolutePath);
+    }
+
+    [Fact]
+    public async Task TestLaunchAgyLoginAsync_SuccessAndErrorDetail()
+    {
+        var okJson = """
+        {
+            "success": true,
+            "authenticated": true,
+            "account": "intern@example.com",
+            "message": "Antigravity CLI siap digunakan."
+        }
+        """;
+
+        var okHandler = new MockHttpMessageHandler(okJson);
+        var okClient = new BackendApiClient(new HttpClient(okHandler));
+
+        var okResp = await okClient.LaunchAgyLoginAsync();
+
+        Assert.NotNull(okResp);
+        Assert.True(okResp.Success);
+        Assert.True(okResp.Authenticated);
+        Assert.Equal("intern@example.com", okResp.Account);
+        Assert.Single(okHandler.SentRequests);
+        Assert.Equal(HttpMethod.Post, okHandler.SentRequests[0].Method);
+        Assert.EndsWith("/api/setup/agy-login", okHandler.SentRequests[0].RequestUri!.AbsolutePath);
+        Assert.Equal("application/json", okHandler.SentRequests[0].Content!.Headers.ContentType!.MediaType);
+        Assert.Equal("{}", await okHandler.SentRequests[0].Content!.ReadAsStringAsync());
+
+        var errHandler = new MockHttpMessageHandler("""{"detail": "Backend sedang sibuk."}""", HttpStatusCode.ServiceUnavailable);
+        var errClient = new BackendApiClient(new HttpClient(errHandler));
+        var errResp = await errClient.LaunchAgyLoginAsync();
+
+        Assert.NotNull(errResp);
+        Assert.False(errResp.Success);
+        Assert.False(errResp.Authenticated);
+        Assert.Equal("Backend sedang sibuk.", errResp.Message);
+
+        var offlineHandler = new MockHttpMessageHandler(_ => throw new HttpRequestException("offline"));
+        var offlineClient = new BackendApiClient(new HttpClient(offlineHandler));
+        Assert.Null(await offlineClient.GetAgyStatusAsync());
+        Assert.Null(await offlineClient.GetAgyModelsAsync());
+    }
 }
 
