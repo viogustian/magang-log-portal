@@ -222,7 +222,10 @@ def test_llm_settings_validation_rules() -> None:
         "gemini-1.5-flash",
         "gemini-flash-latest",
         "gemini-3.7-flash",
+        "gemini-3.6-flash",
         "gemini-3.8-flash",
+        "gemini-3.1-flash-lite",
+        "models/gemini-2.5-flash",
         "gemini-2.5-pro",
         "gemini-1.5-pro",
         "gemini-pro-latest",
@@ -310,6 +313,16 @@ llm:
     with pytest.raises(ConfigurationError) as exc_provider:
         load_config(bad_provider_file, root_dir=tmp_path)
     assert "llm.provider" in str(exc_provider.value)
+
+
+def test_llm_settings_normalizes_legacy_gemini_model_and_keeps_agy_models() -> None:
+    assert LLMSettings(provider="agy", model="gemini-3.6-flash").model == ""
+    assert LLMSettings(provider="agy", model="models/gemini-3.5-flash").model == ""
+    assert LLMSettings(provider="agy", model="gemini-3.1-flash-lite").model == ""
+    assert LLMSettings(provider="agy", model="gemini-4-neon-high").model == "gemini-4-neon-high"
+    assert LLMSettings(provider="agy", model="gemini-helium-high").model == "gemini-helium-high"
+    assert LLMSettings(provider="agy", model="gemini-pro-orchestrator").model == "gemini-pro-orchestrator"
+    assert LLMSettings(provider="agy", model="claude-sonnet-5-5-medium").model == "claude-sonnet-5-5-medium"
 
 
 def test_config_example_yaml_uses_clean_agy_defaults() -> None:

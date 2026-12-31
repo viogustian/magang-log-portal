@@ -1360,9 +1360,11 @@ public class SettingsForm : Form
         var panel = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 64,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(0, 70),
             BackColor = AppTheme.Surface,
-            Padding = new Padding(AppTheme.SpaceXl, AppTheme.SpaceMd, AppTheme.SpaceXl, AppTheme.SpaceSm)
+            Padding = new Padding(AppTheme.SpaceXl, AppTheme.SpaceMd, AppTheme.SpaceXl, AppTheme.SpaceMd)
         };
         panel.Paint += (_, e) =>
         {
@@ -1374,7 +1376,8 @@ public class SettingsForm : Form
         {
             Text = "Pengaturan Konfigurasi Aplikasi dan Integrasi",
             Dock = DockStyle.Top,
-            Height = 24,
+            AutoSize = true,
+            Padding = new Padding(0, 0, 0, 2),
             Font = AppTheme.Title,
             ForeColor = AppTheme.InkPrimary,
             UseMnemonic = false
@@ -1384,7 +1387,7 @@ public class SettingsForm : Form
         {
             Text = "Sesuaikan WorkProfile, direktori repositori, penjadwalan otomatis, Antigravity CLI (agy), dan status portal.",
             Dock = DockStyle.Top,
-            Height = 20,
+            AutoSize = true,
             Font = AppTheme.Caption,
             ForeColor = AppTheme.InkSecondary,
             UseMnemonic = false
@@ -1535,8 +1538,10 @@ public class SettingsForm : Form
         {
             Text = "Simpan Semua Pengaturan",
             Dock = DockStyle.Right,
-            Width = 200,
-            Height = 36,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(216, 36),
+            Padding = new Padding(AppTheme.SpaceMd, 0, AppTheme.SpaceMd, 0),
             AccessibleName = "Simpan semua pengaturan"
         };
         AppTheme.StylePrimaryButton(btnSave);
@@ -1635,8 +1640,10 @@ public class SettingsForm : Form
         btnPredict = new Button
         {
             Text = "Prediksi Ulang (agy)",
-            Width = 166,
-            Height = 32,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(176, 32),
+            Padding = new Padding(AppTheme.SpaceMd, 0, AppTheme.SpaceMd, 0),
             Margin = new Padding(0, 0, AppTheme.SpaceSm, 0),
             AccessibleName = "Prediksi ulang kata kunci dengan Antigravity CLI"
         };
