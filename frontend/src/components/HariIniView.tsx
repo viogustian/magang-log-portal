@@ -3,10 +3,12 @@ import {
   approveEntry,
   DEFAULT_PORTAL_URL,
   fetchTodayEntry,
+  fetchTodayEvidence,
   fetchTodayStatus,
   regenerateEntryDraft,
   saveEntryEdit,
   type EntryDetail,
+  type EvidenceItem,
   type TodayStatus,
 } from "../lib/api";
 import { isWebViewBridgeAvailable, openExternalUrl } from "../lib/bridge";
@@ -24,6 +26,7 @@ import {
   type SheetFeedback,
   type SubmitProgress,
 } from "./DraftEditorSheet";
+import { EvidenceTimeline } from "./EvidenceTimeline";
 import { AlertIcon, ExternalLinkIcon, RefreshIcon } from "./Icons";
 import { QuickReflectionNote } from "./QuickReflectionNote";
 
@@ -50,6 +53,9 @@ export function HariIniView() {
   const [loading, setLoading] = useState(true);
   const [offlineMessage, setOfflineMessage] = useState<string | null>(null);
   const [todayStatus, setTodayStatus] = useState<TodayStatus | null>(null);
+  const [evidenceItems, setEvidenceItems] = useState<EvidenceItem[]>([]);
+  const [evidenceLoading, setEvidenceLoading] = useState(true);
+  const [evidenceError, setEvidenceError] = useState<string | null>(null);
   const [hasActiveEntry, setHasActiveEntry] = useState(false);
   const [forceDraftEditor, setForceDraftEditor] = useState(false);
   const [fields, setFields] = useState<DraftFields>({ ...EMPTY_DRAFT_FIELDS });
@@ -59,6 +65,34 @@ export function HariIniView() {
   const [submitProgress, setSubmitProgress] = useState<SubmitProgress | null>(null);
 
   const isDirtyRef = useRef(false);
+
+  const loadEvidence = useCallback(
+    async (signal?: AbortSignal, options?: { silent?: boolean }) => {
+      if (!options?.silent) {
+        setEvidenceLoading(true);
+      }
+      try {
+        const items = await fetchTodayEvidence(signal);
+        if (signal?.aborted) {
+          return;
+        }
+        setEvidenceItems(items);
+        setEvidenceError(null);
+      } catch (error) {
+        if (signal?.aborted) {
+          return;
+        }
+        setEvidenceError(
+          getErrorMessage(error, "Gagal memuat linimasa bukti dari server lokal."),
+        );
+      } finally {
+        if (!signal?.aborted && !options?.silent) {
+          setEvidenceLoading(false);
+        }
+      }
+    },
+    [],
+  );
 
   const loadWorkspace = useCallback(
     async (signal?: AbortSignal, options?: { silent?: boolean }) => {
@@ -117,6 +151,7 @@ export function HariIniView() {
   useEffect(() => {
     const controller = new AbortController();
     void loadWorkspace(controller.signal);
+    void loadEvidence(controller.signal);
 
     const intervalId = window.setInterval(() => {
       void pollStatusOnly(controller.signal);
@@ -126,7 +161,7 @@ export function HariIniView() {
       controller.abort();
       window.clearInterval(intervalId);
     };
-  }, [loadWorkspace, pollStatusOnly]);
+  }, [loadWorkspace, loadEvidence, pollStatusOnly]);
 
   const handleFieldChange = (field: keyof DraftFields, value: string) => {
     isDirtyRef.current = true;
@@ -180,7 +215,7 @@ export function HariIniView() {
         tone: "success",
         message: "Bukti terbaru diperbarui dan draf harian siap ditinjau.",
       });
-      await pollStatusOnly();
+      await Promise.all([pollStatusOnly(), loadEvidence(undefined, { silent: true })]);
     } catch (error) {
       setFeedback({
         tone: "error",
@@ -304,7 +339,10 @@ export function HariIniView() {
       message:
         "Catatan refleksi tersimpan. Anda dapat memperbarui draf atau melanjutkan penulisan.",
     });
-    await loadWorkspace(undefined, { silent: true });
+    await Promise.all([
+      loadWorkspace(undefined, { silent: true }),
+      loadEvidence(undefined, { silent: true }),
+    ]);
   };
 
   return (
@@ -368,7 +406,10 @@ export function HariIniView() {
           </div>
           <button
             type="button"
-            onClick={() => void loadWorkspace()}
+            onClick={() => {
+              void loadWorkspace();
+              void loadEvidence();
+            }}
             className="inline-flex min-h-[36px] shrink-0 items-center rounded-[var(--radius-chip)] border border-[var(--status-danger-ink)] px-3 text-xs font-semibold text-[var(--status-danger-ink)] hover:opacity-85"
           >
             Coba Lagi
@@ -376,29 +417,38 @@ export function HariIniView() {
         </div>
       )}
 
-      <div className="max-w-3xl">
-        {showFallbackNote ? (
-          <QuickReflectionNote
-            workDate={activeIsoDate}
-            offline={offline}
-            onNoteSaved={handleNoteSaved}
-            onSwitchToEditor={() => setForceDraftEditor(true)}
-          />
-        ) : (
-          <DraftEditorSheet
-            fields={fields}
-            onChangeField={handleFieldChange}
-            offline={offline}
-            isBusy={isBusy}
-            activeAction={activeAction}
-            validationErrors={validationErrors}
-            feedback={feedback}
-            submitProgress={submitProgress}
-            onSaveDraft={() => void handleSaveDraft()}
-            onRegenerateDraft={() => void handleRegenerateDraft()}
-            onApproveAndSubmit={() => void handleApproveAndSubmit()}
-          />
-        )}
+      <div className="grid items-start gap-6 min-[1060px]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <div className="min-w-0">
+          {showFallbackNote ? (
+            <QuickReflectionNote
+              workDate={activeIsoDate}
+              offline={offline}
+              onNoteSaved={handleNoteSaved}
+              onSwitchToEditor={() => setForceDraftEditor(true)}
+            />
+          ) : (
+            <DraftEditorSheet
+              fields={fields}
+              onChangeField={handleFieldChange}
+              offline={offline}
+              isBusy={isBusy}
+              activeAction={activeAction}
+              validationErrors={validationErrors}
+              feedback={feedback}
+              submitProgress={submitProgress}
+              onSaveDraft={() => void handleSaveDraft()}
+              onRegenerateDraft={() => void handleRegenerateDraft()}
+              onApproveAndSubmit={() => void handleApproveAndSubmit()}
+            />
+          )}
+        </div>
+
+        <EvidenceTimeline
+          items={evidenceItems}
+          loading={evidenceLoading}
+          errorMessage={evidenceError}
+          onRetry={() => void loadEvidence()}
+        />
       </div>
     </div>
   );

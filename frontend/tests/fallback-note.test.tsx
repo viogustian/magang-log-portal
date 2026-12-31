@@ -52,6 +52,9 @@ describe("QuickReflectionNote fallback inside HariIniView", () => {
         if (url.startsWith("/api/status/today")) {
           return jsonResponse(makeStatus("PERLU_INPUT"));
         }
+        if (url.startsWith("/api/evidence/today")) {
+          return jsonResponse({ items: [] });
+        }
         return jsonResponse({ detail: "Not found" }, 404);
       }),
     );
@@ -94,6 +97,9 @@ describe("QuickReflectionNote fallback inside HariIniView", () => {
       const url = typeof input === "string" ? input : input.toString();
       if (url.startsWith("/api/status/today")) {
         return jsonResponse(makeStatus("PERLU_INPUT"));
+      }
+      if (url.startsWith("/api/evidence/today")) {
+        return jsonResponse({ items: [] });
       }
       return jsonResponse({ detail: "Not found" }, 404);
     });
@@ -177,6 +183,9 @@ describe("QuickReflectionNote fallback inside HariIniView", () => {
         }
         if (url.startsWith("/api/notes") && init?.method === "POST") {
           return jsonResponse({ detail: "Database lokal sedang terkunci." }, 500);
+        }
+        if (url.startsWith("/api/evidence/today")) {
+          return jsonResponse({ items: [] });
         }
         return jsonResponse({ detail: "Not found" }, 404);
       }),
