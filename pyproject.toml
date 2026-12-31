@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "magang-log"
 version = "0.1.0"
-description = "Otomatisasi logbook harian MagangHub: pengumpul bukti, AI drafter (Gemini), portal Playwright, dan aplikasi desktop WinForms"
+description = "Otomatisasi logbook harian MagangHub: pengumpul bukti, AI drafter (Antigravity CLI agy), portal Playwright, dan aplikasi desktop WinForms"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
