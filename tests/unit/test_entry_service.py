@@ -213,3 +213,30 @@ def test_approve_and_submit_success_with_coordinator(store: LedgerStore) -> None
     assert entry is not None
     assert entry.portal_status == "SUDAH_TERKIRIM"
     assert entry.approved_at is not None
+
+
+def test_regenerate_draft_without_injected_client_fails_closed(
+    store: LedgerStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from magang_log.drafter.agy_cli import AgyNotInstalledError
+
+    target = date(2026, 11, 9)
+
+    class MissingAgyClient:
+        def __init__(self, model: str = "", timeout_seconds: int = 120, **kwargs):
+            self.model = model
+            self.effective_model = model or "agy-default"
+
+        def generate(self, system_prompt: str, user_payload: str, schema):
+            raise AgyNotInstalledError("Antigravity CLI (agy) belum terpasang.")
+
+    monkeypatch.setattr(
+        "magang_log.server.services.entry_service.AgyCliModelClient",
+        MissingAgyClient,
+    )
+
+    with pytest.raises(AgyNotInstalledError):
+        regenerate_draft(target_date=target, store=store)
+
+    assert store.get_entry(target) is None

@@ -5,14 +5,14 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-import os
 from datetime import date, datetime, timezone
 from typing import Any
 
 from pydantic import BaseModel, Field
 
 from ...collectors.factory import collect_and_persist_evidence
-from ...drafter.client import FakeModelClient, GeminiModelClient, ModelClient
+from ...drafter.agy_cli import AgyCliModelClient
+from ...drafter.client import ModelClient
 from ...drafter.engine import EvidenceDrafter
 from ...drafter.models import LogEntryDraft
 from ...drafter.stage import DraftingStage
@@ -126,7 +126,7 @@ def get_today_entry(
         kendala=kendala,
         evidence_refs=evidence_refs if isinstance(evidence_refs, dict) else {},
         prompt_version=entry.prompt_version or "v1",
-        model=entry.model or "gemini-2.5-flash",
+        model=entry.model or "agy-default",
     )
 
     validator = MultiStageValidator()
@@ -168,7 +168,7 @@ def edit_entry(
     existing_entry = st.get_entry(d)
     evidence_refs: dict[str, list[str]] = {}
     prompt_version = "v1"
-    model = "gemini-2.5-flash"
+    model = "agy-default"
 
     if existing_entry and existing_entry.draft_json:
         try:
@@ -234,31 +234,13 @@ def edit_entry(
     }
 
 
-def _candidate_recovery_models(
-    models_info: dict[str, Any],
-    current_model: str,
-) -> list[str]:
-    """Select fallback Gemini Flash models prioritized by stability."""
-    raw_ids = [
-        str(m["id"]).strip()
-        for m in models_info.get("models", [])
-        if m.get("id") and str(m["id"]).strip() != current_model
-    ]
-    non_omni = [mid for mid in raw_ids if "omni" not in mid.lower()]
-    candidates = non_omni or raw_ids
-    return sorted(
-        candidates,
-        key=lambda mid: ("preview" in mid.lower(), "lite" in mid.lower()),
-    )
-
-
 def regenerate_draft(
     target_date: date | None = None,
     store: LedgerStore | None = None,
     config: AppConfig | None = None,
     drafter_client: ModelClient | None = None,
 ) -> dict[str, Any]:
-    """Regenerate logbook draft for target date using evidence drafter and validator."""
+    """Regenerate logbook draft for target date via AgyCliModelClient (fail-closed)."""
     st = store or LedgerStore()
     cfg = config or load_config()
     d = target_date or date.today()
@@ -266,100 +248,37 @@ def regenerate_draft(
     evidence_items = collect_and_persist_evidence(d, cfg, st, persist=True)
     notes = st.get_notes_for_date(d)
 
-    model_name = (
-        cfg.llm.model if hasattr(cfg, "llm") and hasattr(cfg.llm, "model") else "gemini-3.5-flash"
+    configured_model = (
+        str(cfg.llm.model).strip()
+        if hasattr(cfg, "llm") and hasattr(cfg.llm, "model")
+        else ""
     )
-    if model_name in ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"):
-        model_name = "gemini-3.5-flash"
-
-    key = os.environ.get("GEMINI_API_KEY", "").strip()
-    client = drafter_client
-    default_draft = LogEntryDraft(
-        work_date=d,
-        kehadiran="Hadir",
-        aktivitas=(
-            f"Melakukan pengerjaan dan verifikasi aktivitas teknis pada tanggal {d.isoformat()} "
-            "termasuk implementasi modul, penulisan pengujian unit, serta pengujian integrasi sistem."
-        ),
-        pembelajaran=(
-            "Mendalami mekanisme implementasi REST API dan interaksi dengan basis data lokal "
-            "untuk memastikan keandalan serta integritas data operasional instansi."
-        ),
-        kendala=(
-            "Menghadapi tantangan sinkronisasi dan manajemen state audit pada database "
-            "yang berhasil diatasi dengan optimasi skema dan penanganan transaksi yang tepat."
-        ),
-        evidence_refs={"aktivitas": [ev.id for ev in evidence_items[:2]]} if evidence_items else {},
-        prompt_version="v1",
-        model=model_name,
+    timeout_seconds = (
+        int(cfg.llm.timeout_seconds)
+        if hasattr(cfg, "llm") and hasattr(cfg.llm, "timeout_seconds")
+        else 120
     )
 
-    if client is None:
-        if key:
-            client = GeminiModelClient(api_key=key, model=model_name)
-        else:
-            client = FakeModelClient(response=default_draft)
+    if drafter_client is not None:
+        client = drafter_client
+    else:
+        client = AgyCliModelClient(
+            model=configured_model,
+            timeout_seconds=timeout_seconds,
+        )
 
+    raw_effective = getattr(client, "effective_model", None)
     raw_model = getattr(client, "model", None)
-    effective_model = (
-        raw_model.strip() if isinstance(raw_model, str) and raw_model.strip() else model_name
-    )
+    if isinstance(raw_effective, str) and raw_effective.strip():
+        effective_model = raw_effective.strip()
+    elif isinstance(raw_model, str) and raw_model.strip():
+        effective_model = raw_model.strip()
+    else:
+        effective_model = configured_model or "agy-default"
+
     drafter = EvidenceDrafter(model_client=client, model_name=effective_model)
     stage = DraftingStage(drafter=drafter)
-    try:
-        result = stage.draft_and_validate(target_date=d, evidence=evidence_items, notes=notes)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning(
-            "Primary AI drafter failed (%s), attempting dynamic model recovery...",
-            exc,
-        )
-        recovered = False
-        exc_str = str(exc)
-        is_retired_error = any(
-            m in exc_str for m in ("is no longer available", "404", "NOT_FOUND")
-        )
-        is_transient_error = any(
-            m in exc_str
-            for m in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "high demand", "overloaded")
-        )
-        if drafter_client is None and key and (is_retired_error or is_transient_error):
-            try:
-                from .setup_service import fetch_available_gemini_models, save_app_configuration
-
-                models_info = fetch_available_gemini_models(api_key=key)
-                for c_id in _candidate_recovery_models(models_info, model_name):
-                    logger.info("Attempting auto-heal draft with active Gemini model: %s", c_id)
-                    try:
-                        retry_client = GeminiModelClient(api_key=key, model=c_id)
-                        retry_stage = DraftingStage(
-                            drafter=EvidenceDrafter(model_client=retry_client, model_name=c_id)
-                        )
-                        result = retry_stage.draft_and_validate(
-                            target_date=d, evidence=evidence_items, notes=notes
-                        )
-                        recovered = True
-                        if is_retired_error:
-                            try:
-                                cfg.llm.model = c_id
-                                save_app_configuration(cfg)
-                                logger.info("Auto-upgraded active config.yaml model to: %s", c_id)
-                            except Exception as save_err:  # noqa: BLE001
-                                logger.warning("Could not persist auto-upgraded model: %s", save_err)
-                        break
-                    except Exception as retry_err:  # noqa: BLE001
-                        logger.warning("Recovery candidate %s failed: %s", c_id, retry_err)
-            except Exception as autoheal_err:  # noqa: BLE001
-                logger.warning("Dynamic model auto-heal failed: %s", autoheal_err)
-
-        if not recovered:
-            if drafter_client is not None or key:
-                raise
-            fallback_stage = DraftingStage(
-                drafter=EvidenceDrafter(model_client=FakeModelClient(response=default_draft))
-            )
-            result = fallback_stage.draft_and_validate(
-                target_date=d, evidence=evidence_items, notes=notes
-            )
+    result = stage.draft_and_validate(target_date=d, evidence=evidence_items, notes=notes)
 
     draft_json = result.draft.model_dump_json(indent=2)
     combined = (
@@ -439,7 +358,7 @@ def approve_and_submit_entry(
         kendala=draft_data.get("kendala", ""),
         evidence_refs=draft_data.get("evidence_refs", {}),
         prompt_version=entry.prompt_version or "v1",
-        model=entry.model or "gemini-3.5-flash",
+        model=entry.model or "agy-default",
     )
 
     validator = MultiStageValidator()
