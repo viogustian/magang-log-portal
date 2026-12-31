@@ -1,17 +1,21 @@
 using System.Drawing;
 using System.Globalization;
 using MagangLog.Desktop.Models;
+using MagangLog.Desktop.Theme;
 
 namespace MagangLog.Desktop.Controls;
 
 /// <summary>
-/// Status Hero Banner panel docked at the top of MainDashboardForm.
-/// Prominently displays Indonesian current date, dynamic status badge,
-/// and quick-action buttons for manual pipeline execution and Monev portal navigation.
+/// Compact warm-paper status strip docked below the header bar in MainDashboardForm.
+/// Displays today's Indonesian date, a WCAG AA semantic status pill, and two primary actions.
 /// </summary>
 public class StatusBannerPanel : Panel
 {
     private static readonly CultureInfo IdCulture = new("id-ID");
+
+    public const string LoadingBadgeText = "Memeriksa...";
+    public const string RunButtonDefaultText = "Perbarui Bukti & Draf";
+    public const string RunButtonRunningText = "Memperbarui...";
 
     public Label DateLabel { get; }
     public Label StatusBadgeLabel { get; }
@@ -20,22 +24,34 @@ public class StatusBannerPanel : Panel
 
     public DashboardStatus CurrentStatus { get; private set; } = DashboardStatus.PerluInput;
     public bool IsOffline { get; private set; } = false;
+    public bool IsLoading { get; private set; } = false;
 
     public StatusBannerPanel()
     {
         Dock = DockStyle.Top;
-        Height = 80;
-        Padding = new Padding(24, 14, 24, 14);
-        BackColor = Color.FromArgb(255, 245, 200); // Default to initial yellow state
+        Height = 64;
+        Padding = new Padding(AppTheme.SpaceXl, 10, AppTheme.SpaceXl, 10);
+        BackColor = AppTheme.SurfaceSubtle;
 
-        // Left Container for Date and Status Badge
+        Paint += (_, e) =>
+        {
+            if (Width > 0 && Height > 0)
+            {
+                using var pen = new Pen(AppTheme.Border, 1);
+                e.Graphics.DrawLine(pen, 0, Height - 1, Width, Height - 1);
+            }
+        };
+
+        // Left Container for Date and Status Pill
         var leftFlow = new FlowLayoutPanel
         {
             Dock = DockStyle.Left,
             FlowDirection = FlowDirection.LeftToRight,
             AutoSize = true,
             BackColor = Color.Transparent,
-            WrapContents = false
+            WrapContents = false,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
         };
 
         var infoPanel = new FlowLayoutPanel
@@ -51,33 +67,28 @@ public class StatusBannerPanel : Panel
 
         var lblTodayTitle = new Label
         {
-            Text = "Status Hari Ini:",
-            Font = new Font(Font.FontFamily, 9.5f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(71, 85, 105),
+            Text = "Status Hari Ini",
+            Font = AppTheme.Caption,
+            ForeColor = AppTheme.InkSecondary,
             AutoSize = true,
-            Margin = new Padding(0, 2, 0, 2)
+            Margin = new Padding(0, 0, 0, 2)
         };
 
         DateLabel = new Label
         {
             Text = DateTime.Now.ToString("dddd, dd MMMM yyyy", IdCulture),
-            Font = new Font(Font.FontFamily, 11f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(15, 23, 42),
+            Font = AppTheme.CardTitle,
+            ForeColor = AppTheme.InkPrimary,
             AutoSize = true,
             Margin = Padding.Empty
         };
 
         StatusBadgeLabel = new Label
         {
-            Text = "🟡 MEMERIKSA...",
-            Font = new Font(Font.FontFamily, 10.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(15, 23, 42),
-            BackColor = Color.FromArgb(255, 245, 200),
             AutoSize = true,
-            Padding = new Padding(12, 6, 12, 6),
-            Margin = new Padding(20, 10, 0, 0),
-            TextAlign = ContentAlignment.MiddleCenter
+            Margin = new Padding(AppTheme.SpaceLg, AppTheme.SpaceXs, 0, 0)
         };
+        AppTheme.StyleStatusPill(StatusBadgeLabel, AppTheme.Neutral, LoadingBadgeText);
 
         infoPanel.Controls.Add(lblTodayTitle);
         infoPanel.Controls.Add(DateLabel);
@@ -93,38 +104,29 @@ public class StatusBannerPanel : Panel
             AutoSize = true,
             BackColor = Color.Transparent,
             WrapContents = false,
-            Padding = new Padding(0, 8, 0, 0)
+            Padding = new Padding(0, 4, 0, 0),
+            Margin = Padding.Empty
         };
 
         OpenPortalButton = new Button
         {
             Text = "Buka Portal Monev",
-            Height = 36,
+            Height = 32,
             AutoSize = true,
-            Padding = new Padding(14, 0, 14, 0),
-            BackColor = Color.White,
-            ForeColor = Color.FromArgb(30, 41, 59),
-            FlatStyle = FlatStyle.Flat,
-            Cursor = Cursors.Hand,
-            Margin = new Padding(8, 0, 0, 0),
-            Font = new Font(Font.FontFamily, 9.5f, FontStyle.Regular)
+            Padding = new Padding(AppTheme.SpaceMd, 0, AppTheme.SpaceMd, 0),
+            Margin = new Padding(AppTheme.SpaceSm, 0, 0, 0)
         };
-        OpenPortalButton.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+        AppTheme.StyleSecondaryButton(OpenPortalButton);
 
         RunPipelineButton = new Button
         {
-            Text = "Jalankan Pipeline Sekarang",
-            Height = 36,
+            Text = RunButtonDefaultText,
+            Height = 32,
             AutoSize = true,
-            Padding = new Padding(14, 0, 14, 0),
-            BackColor = Color.FromArgb(14, 165, 233),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Cursor = Cursors.Hand,
-            Margin = new Padding(8, 0, 0, 0),
-            Font = new Font(Font.FontFamily, 9.5f, FontStyle.Bold)
+            Padding = new Padding(AppTheme.SpaceMd, 0, AppTheme.SpaceMd, 0),
+            Margin = new Padding(AppTheme.SpaceSm, 0, 0, 0)
         };
-        RunPipelineButton.FlatAppearance.BorderSize = 0;
+        AppTheme.StylePrimaryButton(RunPipelineButton);
 
         rightFlow.Controls.Add(OpenPortalButton);
         rightFlow.Controls.Add(RunPipelineButton);
@@ -134,7 +136,26 @@ public class StatusBannerPanel : Panel
     }
 
     /// <summary>
-    /// Update status banner display based on TodayStatusResponse from backend.
+    /// Displays an explicit loading state while dashboard data is being fetched.
+    /// </summary>
+    public void SetLoading(bool isLoading)
+    {
+        IsLoading = isLoading;
+        if (isLoading)
+        {
+            BackColor = AppTheme.SurfaceSubtle;
+            AppTheme.StyleStatusPill(StatusBadgeLabel, AppTheme.Neutral, LoadingBadgeText);
+            RunPipelineButton.Enabled = false;
+            OpenPortalButton.Enabled = true;
+        }
+        else
+        {
+            RunPipelineButton.Enabled = !IsOffline;
+        }
+    }
+
+    /// <summary>
+    /// Update status strip display based on TodayStatusResponse from backend.
     /// </summary>
     public void UpdateStatus(TodayStatusResponse? response)
     {
@@ -144,6 +165,7 @@ public class StatusBannerPanel : Panel
             return;
         }
 
+        IsLoading = false;
         IsOffline = false;
         CurrentStatus = DashboardStatusHelper.MapStatus(
             response.Status,
@@ -151,35 +173,33 @@ public class StatusBannerPanel : Panel
             isHoliday: response.IsHoliday
         );
 
-        var color = DashboardStatusHelper.GetBadgeColor(CurrentStatus);
+        var palette = DashboardStatusHelper.GetBadgePalette(CurrentStatus);
         var text = DashboardStatusHelper.GetBadgeText(CurrentStatus, response.HolidayName);
 
-        BackColor = color;
-        StatusBadgeLabel.Text = text;
-        StatusBadgeLabel.BackColor = color;
+        BackColor = AppTheme.SurfaceSubtle;
+        AppTheme.StyleStatusPill(StatusBadgeLabel, palette, text);
 
         RunPipelineButton.Enabled = true;
         OpenPortalButton.Enabled = true;
     }
 
     /// <summary>
-    /// Update status banner to offline state when backend communication fails.
-    /// Disables action buttons safely without throwing or crashing.
+    /// Update status strip to offline state when backend communication fails.
+    /// Disables pipeline action safely while keeping portal access available.
     /// </summary>
     public void UpdateOffline()
     {
+        IsLoading = false;
         IsOffline = true;
         CurrentStatus = DashboardStatus.Offline;
 
-        var color = DashboardStatusHelper.GetBadgeColor(DashboardStatus.Offline);
+        var palette = DashboardStatusHelper.GetBadgePalette(DashboardStatus.Offline);
         var text = DashboardStatusHelper.GetBadgeText(DashboardStatus.Offline);
 
-        BackColor = color;
-        StatusBadgeLabel.Text = text;
-        StatusBadgeLabel.BackColor = color;
+        BackColor = AppTheme.SurfaceSubtle;
+        AppTheme.StyleStatusPill(StatusBadgeLabel, palette, text);
 
         RunPipelineButton.Enabled = false;
-        // Monev portal can still be opened even if local backend is down
         OpenPortalButton.Enabled = true;
     }
 
@@ -191,14 +211,12 @@ public class StatusBannerPanel : Panel
         if (isRunning)
         {
             RunPipelineButton.Enabled = false;
-            RunPipelineButton.Text = "⏳ Menjalankan Pipeline...";
-            RunPipelineButton.BackColor = Color.FromArgb(100, 116, 139);
+            RunPipelineButton.Text = RunButtonRunningText;
         }
         else
         {
-            RunPipelineButton.Enabled = !IsOffline;
-            RunPipelineButton.Text = "Jalankan Pipeline Sekarang";
-            RunPipelineButton.BackColor = Color.FromArgb(14, 165, 233);
+            RunPipelineButton.Enabled = !IsOffline && !IsLoading;
+            RunPipelineButton.Text = RunButtonDefaultText;
         }
     }
 }

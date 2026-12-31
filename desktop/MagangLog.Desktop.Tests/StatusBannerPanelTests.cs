@@ -1,7 +1,7 @@
-using System.Drawing;
 using System.Globalization;
 using MagangLog.Desktop.Controls;
 using MagangLog.Desktop.Models;
+using MagangLog.Desktop.Theme;
 using Xunit;
 
 namespace MagangLog.Desktop.Tests;
@@ -33,18 +33,19 @@ public class StatusBannerPanelTests
     }
 
     [Fact]
-    public void TestStatusBannerPanelInitializesWithIndonesianDate()
+    public void TestStatusBannerPanelInitializesAsCompactStripWithIndonesianDateAndLoadingPill()
     {
         RunSta(() =>
         {
             using var panel = new StatusBannerPanel();
 
             Assert.Equal(DockStyle.Top, panel.Dock);
-            Assert.True(panel.Height >= 70 && panel.Height <= 100);
-            Assert.NotNull(panel.DateLabel);
-            Assert.NotEmpty(panel.DateLabel.Text);
+            Assert.True(panel.Height < 80);
+            Assert.Equal(AppTheme.SurfaceSubtle, panel.BackColor);
+            Assert.Equal(StatusBannerPanel.LoadingBadgeText, panel.StatusBadgeLabel.Text);
+            Assert.Equal("Perbarui Bukti & Draf", panel.RunPipelineButton.Text);
+            Assert.Equal("Buka Portal Monev", panel.OpenPortalButton.Text);
 
-            // Indonesian day/month name check
             var idCulture = new CultureInfo("id-ID");
             var expectedDayName = DateTime.Now.ToString("dddd", idCulture);
             Assert.Contains(expectedDayName, panel.DateLabel.Text, StringComparison.OrdinalIgnoreCase);
@@ -67,8 +68,10 @@ public class StatusBannerPanelTests
             panel.UpdateStatus(response);
 
             Assert.Equal(DashboardStatus.Berhasil, panel.CurrentStatus);
-            Assert.Equal("🟢 BERHASIL", panel.StatusBadgeLabel.Text);
-            Assert.Equal(Color.FromArgb(200, 230, 200), panel.StatusBadgeLabel.BackColor);
+            Assert.Equal(AppTheme.SurfaceSubtle, panel.BackColor);
+            Assert.Equal("Terkirim", panel.StatusBadgeLabel.Text);
+            Assert.Equal(AppTheme.Success.Background, panel.StatusBadgeLabel.BackColor);
+            Assert.Equal(AppTheme.Success.Ink, panel.StatusBadgeLabel.ForeColor);
             Assert.True(panel.RunPipelineButton.Enabled);
             Assert.True(panel.OpenPortalButton.Enabled);
         });
@@ -90,8 +93,9 @@ public class StatusBannerPanelTests
             panel.UpdateStatus(response);
 
             Assert.Equal(DashboardStatus.SiapReview, panel.CurrentStatus);
-            Assert.Equal("🔵 SIAP REVIEW", panel.StatusBadgeLabel.Text);
-            Assert.Equal(Color.FromArgb(200, 210, 240), panel.StatusBadgeLabel.BackColor);
+            Assert.Equal("Siap Ditinjau", panel.StatusBadgeLabel.Text);
+            Assert.Equal(AppTheme.Info.Background, panel.StatusBadgeLabel.BackColor);
+            Assert.Equal(AppTheme.Info.Ink, panel.StatusBadgeLabel.ForeColor);
         });
     }
 
@@ -111,8 +115,9 @@ public class StatusBannerPanelTests
             panel.UpdateStatus(response);
 
             Assert.Equal(DashboardStatus.PerluInput, panel.CurrentStatus);
-            Assert.Equal("🟡 PERLU_INPUT", panel.StatusBadgeLabel.Text);
-            Assert.Equal(Color.FromArgb(255, 245, 200), panel.StatusBadgeLabel.BackColor);
+            Assert.Equal("Perlu Catatan", panel.StatusBadgeLabel.Text);
+            Assert.Equal(AppTheme.Warning.Background, panel.StatusBadgeLabel.BackColor);
+            Assert.Equal(AppTheme.Warning.Ink, panel.StatusBadgeLabel.ForeColor);
         });
     }
 
@@ -133,8 +138,9 @@ public class StatusBannerPanelTests
             panel.UpdateStatus(response);
 
             Assert.Equal(DashboardStatus.Libur, panel.CurrentStatus);
-            Assert.Equal("⚪ LIBUR (Tahun Baru)", panel.StatusBadgeLabel.Text);
-            Assert.Equal(Color.FromArgb(230, 230, 230), panel.StatusBadgeLabel.BackColor);
+            Assert.Equal("Hari Libur (Tahun Baru)", panel.StatusBadgeLabel.Text);
+            Assert.Equal(AppTheme.Neutral.Background, panel.StatusBadgeLabel.BackColor);
+            Assert.Equal(AppTheme.Neutral.Ink, panel.StatusBadgeLabel.ForeColor);
         });
     }
 
@@ -149,9 +155,33 @@ public class StatusBannerPanelTests
 
             Assert.Equal(DashboardStatus.Offline, panel.CurrentStatus);
             Assert.True(panel.IsOffline);
-            Assert.Equal("⚠️ Backend tidak terhubung", panel.StatusBadgeLabel.Text);
-            Assert.Equal(Color.FromArgb(255, 210, 210), panel.StatusBadgeLabel.BackColor);
+            Assert.Equal("Server Offline", panel.StatusBadgeLabel.Text);
+            Assert.Equal(AppTheme.Danger.Background, panel.StatusBadgeLabel.BackColor);
+            Assert.Equal(AppTheme.Danger.Ink, panel.StatusBadgeLabel.ForeColor);
             Assert.False(panel.RunPipelineButton.Enabled);
+            Assert.True(panel.OpenPortalButton.Enabled);
+        });
+    }
+
+    [Fact]
+    public void TestStatusBannerPanelLoadingAndRunningStates()
+    {
+        RunSta(() =>
+        {
+            using var panel = new StatusBannerPanel();
+            panel.SetLoading(true);
+            Assert.True(panel.IsLoading);
+            Assert.Equal("Memeriksa...", panel.StatusBadgeLabel.Text);
+            Assert.False(panel.RunPipelineButton.Enabled);
+
+            panel.SetPipelineRunning(true);
+            Assert.Equal("Memperbarui...", panel.RunPipelineButton.Text);
+            Assert.False(panel.RunPipelineButton.Enabled);
+
+            panel.SetLoading(false);
+            panel.SetPipelineRunning(false);
+            Assert.Equal("Perbarui Bukti & Draf", panel.RunPipelineButton.Text);
+            Assert.True(panel.RunPipelineButton.Enabled);
         });
     }
 }

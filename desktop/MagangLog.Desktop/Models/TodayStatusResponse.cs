@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Text.Json.Serialization;
+using MagangLog.Desktop.Theme;
 
 namespace MagangLog.Desktop.Models;
 
@@ -48,11 +49,11 @@ public class TodayStatusResponse
 /// </summary>
 public static class DashboardStatusHelper
 {
-    public static readonly Color GreenColor = Color.FromArgb(200, 230, 200);
-    public static readonly Color BlueColor = Color.FromArgb(200, 210, 240);
-    public static readonly Color YellowColor = Color.FromArgb(255, 245, 200);
-    public static readonly Color GrayColor = Color.FromArgb(230, 230, 230);
-    public static readonly Color RedColor = Color.FromArgb(255, 210, 210);
+    public static readonly Color GreenColor = AppTheme.Success.Background;
+    public static readonly Color BlueColor = AppTheme.Info.Background;
+    public static readonly Color YellowColor = AppTheme.Warning.Background;
+    public static readonly Color GrayColor = AppTheme.Neutral.Background;
+    public static readonly Color RedColor = AppTheme.Danger.Background;
 
     public static DashboardStatus MapStatus(string? statusStr, bool hasSubmitted = false, bool isHoliday = false)
     {
@@ -84,31 +85,33 @@ public static class DashboardStatusHelper
         };
     }
 
-    public static Color GetBadgeColor(DashboardStatus status)
+    public static StatusColorPair GetBadgePalette(DashboardStatus status)
     {
         return status switch
         {
-            DashboardStatus.Berhasil => GreenColor,
-            DashboardStatus.SiapReview => BlueColor,
-            DashboardStatus.PerluInput => YellowColor,
-            DashboardStatus.Libur => GrayColor,
-            DashboardStatus.PerluTindakan => RedColor,
-            DashboardStatus.Offline => RedColor,
-            _ => GrayColor
+            DashboardStatus.Berhasil => AppTheme.Success,
+            DashboardStatus.SiapReview => AppTheme.Info,
+            DashboardStatus.PerluInput => AppTheme.Warning,
+            DashboardStatus.Libur => AppTheme.Neutral,
+            DashboardStatus.PerluTindakan => AppTheme.Danger,
+            DashboardStatus.Offline => AppTheme.Danger,
+            _ => AppTheme.Neutral
         };
     }
+
+    public static Color GetBadgeColor(DashboardStatus status) => GetBadgePalette(status).Background;
 
     public static string GetBadgeText(DashboardStatus status, string? holidayName = null)
     {
         return status switch
         {
-            DashboardStatus.Berhasil => "🟢 BERHASIL",
-            DashboardStatus.SiapReview => "🔵 SIAP REVIEW",
-            DashboardStatus.PerluInput => "🟡 PERLU_INPUT",
-            DashboardStatus.Libur => string.IsNullOrWhiteSpace(holidayName) ? "⚪ LIBUR" : $"⚪ LIBUR ({holidayName})",
-            DashboardStatus.PerluTindakan => "🔴 PERLU_TINDAKAN",
-            DashboardStatus.Offline => "⚠️ Backend tidak terhubung",
-            _ => "⚪ STATUS TIDAK DIKETAHUI"
+            DashboardStatus.Berhasil => "Terkirim",
+            DashboardStatus.SiapReview => "Siap Ditinjau",
+            DashboardStatus.PerluInput => "Perlu Catatan",
+            DashboardStatus.Libur => string.IsNullOrWhiteSpace(holidayName) ? "Hari Libur" : $"Hari Libur ({holidayName})",
+            DashboardStatus.PerluTindakan => "Perlu Tindakan",
+            DashboardStatus.Offline => "Server Offline",
+            _ => "Status Tidak Diketahui"
         };
     }
 }

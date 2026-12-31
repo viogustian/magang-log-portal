@@ -1,6 +1,6 @@
-using System.Drawing;
 using System.Text.Json;
 using MagangLog.Desktop.Models;
+using MagangLog.Desktop.Theme;
 using Xunit;
 
 namespace MagangLog.Desktop.Tests;
@@ -40,53 +40,54 @@ public class StatusMappingTests
     }
 
     [Theory]
-    [InlineData("BERHASIL", false, false, DashboardStatus.Berhasil, "🟢 BERHASIL")]
-    [InlineData("SUDAH_TERKIRIM", true, false, DashboardStatus.Berhasil, "🟢 BERHASIL")]
-    [InlineData("TERKIRIM", false, false, DashboardStatus.Berhasil, "🟢 BERHASIL")]
-    [InlineData("SIAP REVIEW", false, false, DashboardStatus.SiapReview, "🔵 SIAP REVIEW")]
-    [InlineData("SIAP_REVIEW", false, false, DashboardStatus.SiapReview, "🔵 SIAP REVIEW")]
-    [InlineData("DRAFTED", false, false, DashboardStatus.SiapReview, "🔵 SIAP REVIEW")]
-    [InlineData("PERLU_REVIEW", false, false, DashboardStatus.SiapReview, "🔵 SIAP REVIEW")]
-    [InlineData("PERLU_INPUT", false, false, DashboardStatus.PerluInput, "🟡 PERLU_INPUT")]
-    [InlineData("LIBUR", false, true, DashboardStatus.Libur, "⚪ LIBUR")]
-    [InlineData("PERLU_TINDAKAN", false, false, DashboardStatus.PerluTindakan, "🔴 PERLU_TINDAKAN")]
-    [InlineData("ERROR", false, false, DashboardStatus.PerluTindakan, "🔴 PERLU_TINDAKAN")]
+    [InlineData("BERHASIL", false, false, DashboardStatus.Berhasil, "Terkirim")]
+    [InlineData("SUDAH_TERKIRIM", true, false, DashboardStatus.Berhasil, "Terkirim")]
+    [InlineData("TERKIRIM", false, false, DashboardStatus.Berhasil, "Terkirim")]
+    [InlineData("SIAP REVIEW", false, false, DashboardStatus.SiapReview, "Siap Ditinjau")]
+    [InlineData("SIAP_REVIEW", false, false, DashboardStatus.SiapReview, "Siap Ditinjau")]
+    [InlineData("DRAFTED", false, false, DashboardStatus.SiapReview, "Siap Ditinjau")]
+    [InlineData("PERLU_REVIEW", false, false, DashboardStatus.SiapReview, "Siap Ditinjau")]
+    [InlineData("PERLU_INPUT", false, false, DashboardStatus.PerluInput, "Perlu Catatan")]
+    [InlineData("LIBUR", false, true, DashboardStatus.Libur, "Hari Libur")]
+    [InlineData("PERLU_TINDAKAN", false, false, DashboardStatus.PerluTindakan, "Perlu Tindakan")]
+    [InlineData("ERROR", false, false, DashboardStatus.PerluTindakan, "Perlu Tindakan")]
     public void TestMapStatusStringToEnumAndText(
         string statusStr,
         bool hasSubmitted,
         bool isHoliday,
         DashboardStatus expectedStatus,
-        string expectedTextPrefix)
+        string expectedText)
     {
         var status = DashboardStatusHelper.MapStatus(statusStr, hasSubmitted, isHoliday);
         Assert.Equal(expectedStatus, status);
 
         var text = DashboardStatusHelper.GetBadgeText(status);
-        Assert.StartsWith(expectedTextPrefix, text);
+        Assert.Equal(expectedText, text);
+        Assert.DoesNotContain("_", text);
     }
 
     [Fact]
-    public void TestStatusColorMapping()
+    public void TestStatusColorMappingUsesAppThemeTokens()
     {
-        Assert.Equal(Color.FromArgb(200, 230, 200), DashboardStatusHelper.GetBadgeColor(DashboardStatus.Berhasil));
-        Assert.Equal(Color.FromArgb(200, 210, 240), DashboardStatusHelper.GetBadgeColor(DashboardStatus.SiapReview));
-        Assert.Equal(Color.FromArgb(255, 245, 200), DashboardStatusHelper.GetBadgeColor(DashboardStatus.PerluInput));
-        Assert.Equal(Color.FromArgb(230, 230, 230), DashboardStatusHelper.GetBadgeColor(DashboardStatus.Libur));
-        Assert.Equal(Color.FromArgb(255, 210, 210), DashboardStatusHelper.GetBadgeColor(DashboardStatus.PerluTindakan));
-        Assert.Equal(Color.FromArgb(255, 210, 210), DashboardStatusHelper.GetBadgeColor(DashboardStatus.Offline));
+        Assert.Equal(AppTheme.Success.Background, DashboardStatusHelper.GetBadgeColor(DashboardStatus.Berhasil));
+        Assert.Equal(AppTheme.Info.Background, DashboardStatusHelper.GetBadgeColor(DashboardStatus.SiapReview));
+        Assert.Equal(AppTheme.Warning.Background, DashboardStatusHelper.GetBadgeColor(DashboardStatus.PerluInput));
+        Assert.Equal(AppTheme.Neutral.Background, DashboardStatusHelper.GetBadgeColor(DashboardStatus.Libur));
+        Assert.Equal(AppTheme.Danger.Background, DashboardStatusHelper.GetBadgeColor(DashboardStatus.PerluTindakan));
+        Assert.Equal(AppTheme.Danger.Background, DashboardStatusHelper.GetBadgeColor(DashboardStatus.Offline));
     }
 
     [Fact]
     public void TestOfflineBadgeText()
     {
         var text = DashboardStatusHelper.GetBadgeText(DashboardStatus.Offline);
-        Assert.Equal("⚠️ Backend tidak terhubung", text);
+        Assert.Equal("Server Offline", text);
     }
 
     [Fact]
     public void TestHolidayWithCustomName()
     {
         var text = DashboardStatusHelper.GetBadgeText(DashboardStatus.Libur, "Hari Raya Idul Fitri");
-        Assert.Equal("⚪ LIBUR (Hari Raya Idul Fitri)", text);
+        Assert.Equal("Hari Libur (Hari Raya Idul Fitri)", text);
     }
 }
