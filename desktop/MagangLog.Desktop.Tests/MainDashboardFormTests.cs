@@ -696,8 +696,8 @@ public class MainDashboardFormTests
             form.LaunchSettings();
 
             Assert.NotNull(capturedDialog);
-            Assert.Equal("Pengaturan Konfigurasi — MagangLog Portal", capturedDialog.Text);
-            Assert.Equal(7, capturedDialog.TabControl.TabPages.Count);
+            Assert.Equal("Pengaturan Konfigurasi: MagangLog Portal", capturedDialog.Text);
+            Assert.Equal(7, capturedDialog.CategoryCount);
         });
     }
 
