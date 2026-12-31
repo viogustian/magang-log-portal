@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Text.Json.Serialization;
+using MagangLog.Desktop.Theme;
 
 namespace MagangLog.Desktop.Models;
 
@@ -103,6 +104,9 @@ public class DraftEntryResponse
 
     [JsonPropertyName("validation_errors")]
     public List<string> ValidationErrors { get; set; } = new();
+
+    [JsonIgnore]
+    public string? ErrorMessage { get; set; }
 }
 
 /// <summary>
@@ -141,15 +145,15 @@ public static class CharacterCounterHelper
     {
         if (count < 100)
         {
-            return Color.Red;
+            return AppTheme.DangerText;
         }
 
         if (count <= 4900)
         {
-            return Color.Green;
+            return AppTheme.Success.Ink;
         }
 
-        return Color.OrangeRed;
+        return AppTheme.Warning.Ink;
     }
 
     public static string GetCharacterCountText(int count)

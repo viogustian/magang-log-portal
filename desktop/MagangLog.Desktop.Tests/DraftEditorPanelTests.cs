@@ -1,7 +1,9 @@
 using System.Drawing;
+using System.Net;
 using MagangLog.Desktop.Controls;
 using MagangLog.Desktop.Models;
 using MagangLog.Desktop.Services;
+using MagangLog.Desktop.Theme;
 using Xunit;
 
 namespace MagangLog.Desktop.Tests;
@@ -58,15 +60,17 @@ public class DraftEditorPanelTests
             Assert.Equal(ScrollBars.Vertical, panel.AktivitasTextBox.ScrollBars);
 
             Assert.Equal("(0/5000 karakter)", panel.AktivitasCharCountLabel.Text);
-            Assert.Equal(Color.Red.ToArgb(), panel.AktivitasCharCountLabel.ForeColor.ToArgb());
+            Assert.Equal(AppTheme.DangerText.ToArgb(), panel.AktivitasCharCountLabel.ForeColor.ToArgb());
 
-            Assert.NotNull(panel.SaveDraftButton);
-            Assert.NotNull(panel.RegenerateDraftButton);
-            Assert.NotNull(panel.ApproveAndSubmitButton);
+            Assert.Equal("Simpan Draf", panel.SaveDraftButton.Text);
+            Assert.Equal("Buat Ulang Draf (agy)", panel.RegenerateDraftButton.Text);
+            Assert.Equal("Setujui & Kirim ke Portal", panel.ApproveAndSubmitButton.Text);
             Assert.False(panel.ApproveAndSubmitButton.Enabled);
+            Assert.Equal(AppTheme.Neutral.Background, panel.ApproveAndSubmitButton.BackColor);
 
             Assert.NotNull(panel.SubmissionProgressBar);
-            Assert.NotNull(panel.ProgressStepLabel);
+            Assert.DoesNotContain("\u2192", panel.ProgressStepLabel.Text);
+            Assert.DoesNotContain("\u2014", panel.ProgressStepLabel.Text);
         });
     }
 
@@ -80,20 +84,20 @@ public class DraftEditorPanelTests
 
             using var panel = new DraftEditorPanel(client);
 
-            // < 100 characters -> Red
+            // < 100 characters -> DangerText
             panel.AktivitasTextBox.Text = new string('A', 80);
             Assert.Equal("(80/5000 karakter)", panel.AktivitasCharCountLabel.Text);
-            Assert.Equal(Color.Red.ToArgb(), panel.AktivitasCharCountLabel.ForeColor.ToArgb());
+            Assert.Equal(AppTheme.DangerText.ToArgb(), panel.AktivitasCharCountLabel.ForeColor.ToArgb());
 
-            // 100 - 4900 characters -> Green
+            // 100 - 4900 characters -> Success Ink
             panel.AktivitasTextBox.Text = new string('B', 150);
             Assert.Equal("(150/5000 karakter)", panel.AktivitasCharCountLabel.Text);
-            Assert.Equal(Color.Green.ToArgb(), panel.AktivitasCharCountLabel.ForeColor.ToArgb());
+            Assert.Equal(AppTheme.Success.Ink.ToArgb(), panel.AktivitasCharCountLabel.ForeColor.ToArgb());
 
-            // > 4900 characters -> OrangeRed
+            // > 4900 characters -> Warning Ink
             panel.AktivitasTextBox.Text = new string('C', 4920);
             Assert.Equal("(4920/5000 karakter)", panel.AktivitasCharCountLabel.Text);
-            Assert.Equal(Color.OrangeRed.ToArgb(), panel.AktivitasCharCountLabel.ForeColor.ToArgb());
+            Assert.Equal(AppTheme.Warning.Ink.ToArgb(), panel.AktivitasCharCountLabel.ForeColor.ToArgb());
         });
     }
 
@@ -117,6 +121,7 @@ public class DraftEditorPanelTests
 
             panel.PembelajaranTextBox.Text = validText;
             Assert.True(panel.ApproveAndSubmitButton.Enabled);
+            Assert.Equal(AppTheme.TealAccent, panel.ApproveAndSubmitButton.BackColor);
 
             panel.KendalaTextBox.Text = shortText;
             Assert.False(panel.ApproveAndSubmitButton.Enabled);
@@ -265,11 +270,61 @@ public class DraftEditorPanelTests
             var success = await panel!.ApproveAndSubmitAsync("2026-11-10");
             Assert.True(success);
             Assert.Equal(100, panel.SubmissionProgressBar.Value);
-            Assert.Contains("Memverifikasi Halaman", panel.ProgressStepLabel.Text);
+            Assert.Contains("Verifikasi halaman portal selesai", panel.ProgressStepLabel.Text);
         }
         finally
         {
             panel?.Dispose();
         }
+    }
+
+    [Fact]
+    public async Task TestRegenerateDraftAsync_ForwardsBackendErrorDetailWithoutGemini()
+    {
+        var handler = new MockHttpMessageHandler(
+            """{"detail": "Antigravity CLI belum login. Jalankan agy login terlebih dahulu."}""",
+            HttpStatusCode.ServiceUnavailable);
+        var client = new BackendApiClient(new HttpClient(handler));
+
+        DraftEditorPanel? panel = null;
+        string? capturedError = null;
+        RunSta(() =>
+        {
+            panel = new DraftEditorPanel(client)
+            {
+                ErrorNotifier = (_, msg) => capturedError = msg
+            };
+        });
+
+        try
+        {
+            var ok = await panel!.RegenerateDraftAsync("2026-11-10");
+            Assert.False(ok);
+            Assert.NotNull(capturedError);
+            Assert.Contains("agy login", capturedError);
+            Assert.DoesNotContain("gemini", capturedError, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            panel?.Dispose();
+        }
+    }
+
+    [Fact]
+    public void TestDraftEditorPanel_FlowsFluentlyAtNarrowWidth()
+    {
+        RunSta(() =>
+        {
+            using var panel = new DraftEditorPanel { Size = new Size(460, 500) };
+            panel.CreateControl();
+            panel.PerformLayout();
+
+            var mainTable = panel.Controls.OfType<TableLayoutPanel>().Single();
+            Assert.True(mainTable.Width <= panel.ClientSize.Width);
+            foreach (Control child in mainTable.Controls)
+            {
+                Assert.True(child.Right <= mainTable.Width + 2, $"Control '{child.Text}' overflowed narrow width.");
+            }
+        });
     }
 }

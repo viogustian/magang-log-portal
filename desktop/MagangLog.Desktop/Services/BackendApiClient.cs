@@ -340,7 +340,8 @@ public class BackendApiClient
     }
 
     /// <summary>
-    /// Request fresh Gemini AI draft via POST /api/entry/draft.
+    /// Request fresh Antigravity CLI (agy) draft via POST /api/entry/draft.
+    /// Preserves actionable backend error detail on fail-closed HTTP errors.
     /// </summary>
     public virtual async Task<DraftEntryResponse?> DraftEntryAsync(
         string? dateStr = null,
@@ -353,17 +354,34 @@ public class BackendApiClient
             var content = new StringContent(jsonPayload, Encoding.UTF8, "application/json");
 
             var response = await _httpClient.PostAsync($"{_baseUrl}/api/entry/draft", content, cancellationToken);
+            var json = await response.Content.ReadAsStringAsync(cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
-                return null;
+                return new DraftEntryResponse
+                {
+                    Success = false,
+                    ErrorMessage = ExtractErrorDetail(
+                        json,
+                        "Gagal menyusun ulang draf dengan Antigravity CLI (agy). Pastikan backend aktif dan agy sudah login.")
+                };
             }
 
-            var json = await response.Content.ReadAsStringAsync(cancellationToken);
-            return JsonSerializer.Deserialize<DraftEntryResponse>(json, JsonOptions);
+            var parsed = JsonSerializer.Deserialize<DraftEntryResponse>(json, JsonOptions);
+            if (parsed != null && !parsed.Success && string.IsNullOrWhiteSpace(parsed.ErrorMessage))
+            {
+                parsed.ErrorMessage = ExtractErrorDetail(
+                    json,
+                    "Gagal menyusun ulang draf dengan Antigravity CLI (agy).");
+            }
+            return parsed;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            return null;
+            return new DraftEntryResponse
+            {
+                Success = false,
+                ErrorMessage = ex.Message
+            };
         }
     }
 

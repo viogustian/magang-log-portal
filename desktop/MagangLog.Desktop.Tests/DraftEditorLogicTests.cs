@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Text.Json;
 using MagangLog.Desktop.Models;
+using MagangLog.Desktop.Theme;
 using Xunit;
 
 namespace MagangLog.Desktop.Tests;
@@ -13,19 +14,29 @@ public class DraftEditorLogicTests
     };
 
     [Theory]
-    [InlineData(0, 255, 0, 0)]          // Red
-    [InlineData(50, 255, 0, 0)]         // Red
-    [InlineData(99, 255, 0, 0)]         // Red
-    [InlineData(100, 0, 128, 0)]        // Green
-    [InlineData(2500, 0, 128, 0)]       // Green
-    [InlineData(4900, 0, 128, 0)]       // Green
-    [InlineData(4901, 255, 69, 0)]      // OrangeRed
-    [InlineData(5000, 255, 69, 0)]      // OrangeRed
-    public void TestCharacterCounterColorThresholds(int charCount, int r, int g, int b)
+    [InlineData(0)]
+    [InlineData(50)]
+    [InlineData(99)]
+    public void TestCharacterCounterColorThresholds_InvalidUsesDangerText(int charCount)
     {
-        var expectedColor = Color.FromArgb(r, g, b);
-        var actualColor = CharacterCounterHelper.GetCharacterCountColor(charCount);
-        Assert.Equal(expectedColor.ToArgb(), actualColor.ToArgb());
+        Assert.Equal(AppTheme.DangerText.ToArgb(), CharacterCounterHelper.GetCharacterCountColor(charCount).ToArgb());
+    }
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(2500)]
+    [InlineData(4900)]
+    public void TestCharacterCounterColorThresholds_ValidUsesSuccessInk(int charCount)
+    {
+        Assert.Equal(AppTheme.Success.Ink.ToArgb(), CharacterCounterHelper.GetCharacterCountColor(charCount).ToArgb());
+    }
+
+    [Theory]
+    [InlineData(4901)]
+    [InlineData(5000)]
+    public void TestCharacterCounterColorThresholds_NearMaxUsesWarningInk(int charCount)
+    {
+        Assert.Equal(AppTheme.Warning.Ink.ToArgb(), CharacterCounterHelper.GetCharacterCountColor(charCount).ToArgb());
     }
 
     [Fact]
