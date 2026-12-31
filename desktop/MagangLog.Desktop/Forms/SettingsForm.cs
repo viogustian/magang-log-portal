@@ -1,35 +1,129 @@
-using System.Drawing;
 using System.Globalization;
-using System.Windows.Forms;
 using MagangLog.Desktop.Controls;
 using MagangLog.Desktop.Models;
 using MagangLog.Desktop.Services;
+using MagangLog.Desktop.Theme;
 
 namespace MagangLog.Desktop.Forms;
 
 /// <summary>
-/// Comprehensive settings reconfiguration dialog providing tabbed management of:
-/// Tab 1: WorkProfile & Application Detection Keywords
-/// Tab 2: Project Work Folders & Git Repositories
-/// Tab 3: Data Sources, Git Intensity & Browser Privacy Allowlist
-/// Tab 4: Daily Logbook Submission Mode & Safety Guardrails
-/// Tab 5: Daily Auto-Scheduler, Dual Execution Times, Active Workdays & Windows Task Scheduler
-/// Tab 6: Google Gemini AI Credentials & MagangHub Kemnaker Portal Authentication
-/// Tab 7: Host System Requirements Checklist & Diagnostics
+/// Settings reconfiguration dialog with a vertical category sidebar and Editorial Civic Workbench styling:
+/// 0: WorkProfile &amp; Aplikasi
+/// 1: Folder Proyek
+/// 2: Sumber Data &amp; Privasi
+/// 3: Mode Pengiriman
+/// 4: Penjadwalan
+/// 5: Antigravity CLI &amp; Portal
+/// 6: Requirement
 /// </summary>
 public class SettingsForm : Form
 {
+    public const string AutoModelDisplayLabel = "Auto (Default agy CLI)";
+
+    private static readonly string[] DefaultCategoryNames =
+    [
+        "WorkProfile & Aplikasi",
+        "Folder Proyek",
+        "Sumber Data & Privasi",
+        "Mode Pengiriman",
+        "Penjadwalan",
+        "Antigravity CLI & Portal",
+        "Requirement"
+    ];
+
+    private sealed class ModelOption
+    {
+        public string Id { get; init; } = string.Empty;
+        public string DisplayText { get; init; } = string.Empty;
+        public override string ToString() => DisplayText;
+    }
+
+    private sealed class SidebarCategoryButton : Button
+    {
+        private bool _isHovered;
+        private bool _isPressed;
+        public bool IsActiveCategory { get; set; }
+
+        public SidebarCategoryButton()
+        {
+            MouseEnter += (_, _) => { _isHovered = true; Invalidate(); };
+            MouseLeave += (_, _) => { _isHovered = false; _isPressed = false; Invalidate(); };
+            MouseDown += (_, _) => { if (Enabled) { _isPressed = true; Invalidate(); } };
+            MouseUp += (_, _) => { _isPressed = false; Invalidate(); };
+            EnabledChanged += (_, _) => Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Color bgColor;
+            if (!Enabled)
+            {
+                bgColor = AppTheme.Neutral.Background;
+            }
+            else if (_isPressed)
+            {
+                bgColor = IsActiveCategory ? AppTheme.NavySoftBg : AppTheme.Border;
+            }
+            else if (IsActiveCategory)
+            {
+                bgColor = AppTheme.NavySoftBg;
+            }
+            else if (_isHovered)
+            {
+                bgColor = AppTheme.Border;
+            }
+            else
+            {
+                bgColor = AppTheme.SurfaceSubtle;
+            }
+
+            using (var bgBrush = new SolidBrush(bgColor))
+            {
+                e.Graphics.FillRectangle(bgBrush, ClientRectangle);
+            }
+
+            if (IsActiveCategory && Enabled)
+            {
+                using var barBrush = new SolidBrush(AppTheme.NavyPrimary);
+                e.Graphics.FillRectangle(barBrush, 0, 0, 3, Height);
+            }
+
+            if (Focused && Enabled)
+            {
+                using var focusPen = new Pen(AppTheme.NavyPrimary, 2);
+                e.Graphics.DrawRectangle(focusPen, 1, 1, Width - 3, Height - 3);
+            }
+
+            var textRect = new Rectangle(14, 0, Math.Max(0, Width - 22), Height);
+            var textColor = !Enabled
+                ? AppTheme.InkMuted
+                : (IsActiveCategory ? AppTheme.NavyPrimary : AppTheme.InkSecondary);
+            var textFont = IsActiveCategory ? AppTheme.CardTitle : AppTheme.BodyCompact;
+            TextRenderer.DrawText(
+                e.Graphics,
+                Text,
+                textFont,
+                textRect,
+                textColor,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
+    }
+
     private readonly BackendApiClient _apiClient;
     private SaveConfigRequest _activeConfig = new();
     private readonly List<WorkProfile> _presets = new();
 
-    // Top Level Controls
-    public TabControl TabControl { get; }
+    // Navigation & Shell Controls
+    private readonly Panel _sidebarPanel;
+    private readonly SidebarCategoryButton[] _sidebarButtons;
+    private readonly Panel[] _sectionPanels;
+    private readonly Label _lblSectionHeading;
     private readonly Label _lblStatus;
     private readonly Button _btnSave;
     private readonly Button _btnCancel;
+    private int _selectedIndex = 0;
 
-    // Tab 1: WorkProfile & Applications
+    // Section 0: WorkProfile & Aplikasi
     private readonly TextBox _txtProfileName;
     private readonly TextBox _txtDescription;
     private readonly Button _btnPredictProfile;
@@ -39,10 +133,10 @@ public class SettingsForm : Form
     private readonly KeywordListPanel _keywordListPanel;
     private readonly TextBox _txtFileExtensions;
 
-    // Tab 2: Folders & Git
+    // Section 1: Folder Proyek
     private readonly FolderListPanel _folderListPanel;
 
-    // Tab 3: Sources, Git Frequency & Privacy
+    // Section 2: Sumber Data & Privasi
     private readonly RadioButton _rdoGitSering;
     private readonly RadioButton _rdoGitJarang;
     private readonly RadioButton _rdoGitTidak;
@@ -51,15 +145,18 @@ public class SettingsForm : Form
     private readonly CheckBox _chkBrowserEnabled;
     private readonly TextBox _txtAllowDomains;
 
-    // Tab 4: Review Submission Mode
+    // Section 3: Mode Pengiriman
     private readonly RadioButton _rdoReview;
     private readonly RadioButton _rdoNotify;
     private readonly RadioButton _rdoAuto;
+    private readonly Panel _cardReview;
+    private readonly Panel _cardNotify;
+    private readonly Panel _cardAuto;
     private readonly Panel _pnlAutoWarning;
     private readonly CheckBox _chkAutoConfirm;
     private bool _isAutoWarningVisible = false;
 
-    // Tab 5: Auto-Scheduler & Windows Task Scheduler
+    // Section 4: Penjadwalan
     private readonly CheckBox _chkSchedulerEnabled;
     private readonly DateTimePicker _dtpReviewTime;
     private readonly DateTimePicker _dtpResumeTime;
@@ -78,20 +175,35 @@ public class SettingsForm : Form
     private readonly ComboBox _cboReminderLeadTime;
     private readonly CheckBox _chkNotifyOnSuccess;
 
-    // Tab 6: AI Credentials & Portal
-    private readonly TextBox _txtGeminiApiKey;
-    private readonly CheckBox _chkShowApiKey;
-    private readonly Button _btnTestGemini;
-    private readonly Button _btnDeleteGeminiApiKey;
-    private readonly Label _lblGeminiStatus;
-    private readonly ComboBox _cboGeminiModel;
-    private readonly Button _btnRefreshGeminiModels;
+    // Section 5: Antigravity CLI & Portal
+    private readonly Label _lblAgyStatusPill;
+    private readonly Label _lblAgyMessage;
+    private readonly Label _lblAgyVersionValue;
+    private readonly Label _lblAgyAccountValue;
+    private readonly Label _lblAgyInstallCommand;
+    private readonly Panel _pnlAgyInstallCommand;
+    private readonly ComboBox _cboAgyModel;
+    private readonly Button _btnRefreshAgyModels;
+    private readonly Button _btnLoginAgy;
+    private readonly Button _btnRecheckAgy;
     private readonly PortalAuthPanel _portalAuthPanel;
+    private AgyStatusResponse? _agyStatus;
+    private bool _isAgyReady;
+    private bool _isAgyBusy;
 
-    // Tab 7: Requirements Panel
+    // Section 6: Requirement
     private readonly RequirementListPanel _requirementPanel;
 
-    // Public Properties for Testing & Coordination
+    // Public Navigation & Inspection Properties
+    public int CategoryCount => DefaultCategoryNames.Length;
+    public IReadOnlyList<string> CategoryNames => DefaultCategoryNames;
+    public IReadOnlyList<Button> SidebarButtons => _sidebarButtons;
+    public int SelectedIndex
+    {
+        get => _selectedIndex;
+        set => SelectCategory(value);
+    }
+
     public SaveConfigRequest ActiveConfig => _activeConfig;
     public FolderListPanel FolderPanel => _folderListPanel;
     public KeywordListPanel KeywordPanel => _keywordListPanel;
@@ -103,7 +215,7 @@ public class SettingsForm : Form
     private bool _isAiBannerVisible = false;
     public bool IsAiBannerVisible => _isAiBannerVisible;
 
-    // Tab 1 Properties
+    // Section 0 Properties
     public string ProfileName
     {
         get => _txtProfileName.Text.Trim();
@@ -128,7 +240,7 @@ public class SettingsForm : Form
         set => _txtFileExtensions.Text = value ?? string.Empty;
     }
 
-    // Tab 3 Properties
+    // Section 2 Properties
     public string AllowDomainsRawText
     {
         get => _txtAllowDomains.Text;
@@ -178,7 +290,7 @@ public class SettingsForm : Form
         set => _chkBrowserEnabled.Checked = value;
     }
 
-    // Tab 4 Properties
+    // Section 3 Properties
     public string ReviewMode
     {
         get
@@ -206,6 +318,7 @@ public class SettingsForm : Form
                     break;
             }
             UpdateAutoWarningVisibility();
+            RefreshModeCardStyles();
         }
     }
 
@@ -218,7 +331,7 @@ public class SettingsForm : Form
     public bool IsAutoWarningVisible => _isAutoWarningVisible || _pnlAutoWarning.Visible;
     public bool IsGuardrailSatisfied => ReviewMode != "auto" || AutoConfirmed;
 
-    // Tab 5 Properties
+    // Section 4 Properties
     public bool SchedulerEnabled
     {
         get => _chkSchedulerEnabled.Checked;
@@ -270,43 +383,51 @@ public class SettingsForm : Form
     }
 
     public string SchedulerStatusText => _lblSchedulerStatus.Text;
+    public string SchedulerDetailsText => _lblSchedulerDetails.Text;
 
-    // Tab 6 Properties
-    public string GeminiApiKey
-    {
-        get => _txtGeminiApiKey.Text.Trim();
-        set => _txtGeminiApiKey.Text = value ?? string.Empty;
-    }
-
-    public bool ShowApiKey
-    {
-        get => _chkShowApiKey.Checked;
-        set
-        {
-            _chkShowApiKey.Checked = value;
-            _txtGeminiApiKey.UseSystemPasswordChar = !value;
-        }
-    }
-
-    public bool IsApiKeyMasked => _txtGeminiApiKey.UseSystemPasswordChar;
-    public string GeminiStatusText => _lblGeminiStatus.Text;
-    public bool IsGeminiValid { get; private set; } = false;
+    // Section 5 Properties (Antigravity CLI & Portal)
+    public bool IsAgyReady => _isAgyReady;
+    public Label AgyStatusPillLabel => _lblAgyStatusPill;
+    public Label AgyStatusMessageLabel => _lblAgyMessage;
+    public Label AgyVersionValueLabel => _lblAgyVersionValue;
+    public Label AgyAccountValueLabel => _lblAgyAccountValue;
+    public ComboBox AgyModelComboBox => _cboAgyModel;
+    public Button LoginAgyButton => _btnLoginAgy;
+    public Button RecheckAgyButton => _btnRecheckAgy;
+    public Button RefreshAgyModelsButton => _btnRefreshAgyModels;
     public string PortalStatusText => _portalAuthPanel.StatusLabel.Text;
     public PortalAuthPanel PortalAuthControl => _portalAuthPanel;
-    public string SchedulerDetailsText => _lblSchedulerDetails.Text;
-    public Button DeleteGeminiApiKeyButton => _btnDeleteGeminiApiKey;
-    public ComboBox GeminiModelComboBox => _cboGeminiModel;
-    public string SelectedGeminiModel
+    public Button CancelActionButton => _btnCancel;
+    public Button SaveButton => _btnSave;
+
+    public string SelectedAgyModel
     {
-        get => _cboGeminiModel.SelectedItem?.ToString() ?? "gemini-3.5-flash";
+        get => (_cboAgyModel.SelectedItem as ModelOption)?.Id ?? string.Empty;
         set
         {
-            if (string.IsNullOrWhiteSpace(value)) return;
-            if (!_cboGeminiModel.Items.Contains(value))
+            var normalized = (value ?? string.Empty).Trim();
+            for (int i = 0; i < _cboAgyModel.Items.Count; i++)
             {
-                _cboGeminiModel.Items.Add(value);
+                if (_cboAgyModel.Items[i] is ModelOption opt &&
+                    string.Equals(opt.Id, normalized, StringComparison.OrdinalIgnoreCase))
+                {
+                    _cboAgyModel.SelectedIndex = i;
+                    return;
+                }
             }
-            _cboGeminiModel.SelectedItem = value;
+
+            if (string.IsNullOrEmpty(normalized))
+            {
+                if (_cboAgyModel.Items.Count > 0)
+                {
+                    _cboAgyModel.SelectedIndex = 0;
+                }
+                return;
+            }
+
+            var added = new ModelOption { Id = normalized, DisplayText = normalized };
+            _cboAgyModel.Items.Add(added);
+            _cboAgyModel.SelectedItem = added;
         }
     }
 
@@ -314,61 +435,126 @@ public class SettingsForm : Form
     {
         _apiClient = apiClient ?? new BackendApiClient();
 
-        Text = "Pengaturan Konfigurasi — MagangLog Portal";
-        Size = new Size(880, 700);
+        AppTheme.StyleForm(this);
+        Text = "Pengaturan Konfigurasi: MagangLog Portal";
+        Size = new Size(920, 700);
         MinimumSize = new Size(820, 620);
         StartPosition = FormStartPosition.CenterParent;
-        Font = new Font("Segoe UI", 9f, FontStyle.Regular);
-        BackColor = Color.FromArgb(248, 250, 252);
         AppIconHelper.ApplyTo(this);
         MaximizeBox = false;
         MinimizeBox = false;
 
-        // 1. Top Header Panel
         var headerPanel = BuildHeaderPanel();
-
-        // 2. Bottom Action Panel
         var bottomPanel = BuildBottomPanel(out _lblStatus, out _btnSave, out _btnCancel);
 
-        // 3. Central TabControl
-        TabControl = new TabControl
+        // Body: Left vertical category sidebar + Right spacious content area
+        var bodyPanel = new Panel
         {
             Dock = DockStyle.Fill,
-            Font = new Font(Font.FontFamily, 9.5f, FontStyle.Regular),
-            Padding = new Point(12, 6)
+            BackColor = AppTheme.Canvas
         };
 
-        // Build Tabs 1 to 7
-        var tab1 = BuildTab1WorkProfile(out _txtProfileName, out _txtDescription, out _btnPredictProfile,
+        _sidebarPanel = BuildSidebarPanel(out _sidebarButtons);
+
+        var contentHost = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = AppTheme.Canvas,
+            Padding = new Padding(AppTheme.SpaceXl, AppTheme.SpaceLg, AppTheme.SpaceXl, AppTheme.SpaceMd)
+        };
+
+        var sectionHeaderBar = new Panel
+        {
+            Dock = DockStyle.Top,
+            Height = 36,
+            BackColor = AppTheme.Canvas,
+            Padding = new Padding(0, 0, 0, AppTheme.SpaceSm)
+        };
+        sectionHeaderBar.Paint += (_, e) =>
+        {
+            using var pen = new Pen(AppTheme.Border);
+            e.Graphics.DrawLine(pen, 0, sectionHeaderBar.Height - 1, sectionHeaderBar.Width, sectionHeaderBar.Height - 1);
+        };
+
+        _lblSectionHeading = new Label
+        {
+            Text = DefaultCategoryNames[0],
+            Dock = DockStyle.Fill,
+            Font = AppTheme.SectionHeading,
+            ForeColor = AppTheme.InkPrimary,
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false
+        };
+        sectionHeaderBar.Controls.Add(_lblSectionHeading);
+
+        var sectionStack = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = AppTheme.Canvas,
+            Padding = new Padding(0, AppTheme.SpaceMd, 0, 0)
+        };
+
+        _sectionPanels = new Panel[DefaultCategoryNames.Length];
+        _sectionPanels[0] = BuildSection0WorkProfile(
+            out _txtProfileName, out _txtDescription, out _btnPredictProfile,
             out _cboPresets, out _pnlAiBanner, out _lblAiBanner, out _keywordListPanel, out _txtFileExtensions);
-        var tab2 = BuildTab2Folders(out _folderListPanel);
-        var tab3 = BuildTab3SourcesAndPrivacy(out _rdoGitSering, out _rdoGitJarang, out _rdoGitTidak,
+        _sectionPanels[1] = BuildSection1Folders(out _folderListPanel);
+        _sectionPanels[2] = BuildSection2SourcesAndPrivacy(
+            out _rdoGitSering, out _rdoGitJarang, out _rdoGitTidak,
             out _chkGitEnabled, out _chkAppEnabled, out _chkBrowserEnabled, out _txtAllowDomains);
-        var tab4 = BuildTab4ReviewMode(out _rdoReview, out _rdoNotify, out _rdoAuto,
+        _sectionPanels[3] = BuildSection3ReviewMode(
+            out _rdoReview, out _rdoNotify, out _rdoAuto,
+            out _cardReview, out _cardNotify, out _cardAuto,
             out _pnlAutoWarning, out _chkAutoConfirm);
-        var tab5 = BuildTab5Scheduler(out _chkSchedulerEnabled, out _dtpReviewTime, out _dtpResumeTime,
+        _sectionPanels[4] = BuildSection4Scheduler(
+            out _chkSchedulerEnabled, out _dtpReviewTime, out _dtpResumeTime,
             out _chkMon, out _chkTue, out _chkWed, out _chkThu, out _chkFri, out _chkSat, out _chkSun,
             out _lblSchedulerStatus, out _lblSchedulerDetails, out _btnRegisterScheduler, out _btnUnregisterScheduler,
             out _chkNotifyToast, out _cboReminderLeadTime, out _chkNotifyOnSuccess);
-        var tab6 = BuildTab6CredentialsAndPortal(out _txtGeminiApiKey, out _chkShowApiKey, out _btnTestGemini,
-            out _btnDeleteGeminiApiKey, out _lblGeminiStatus, out _cboGeminiModel, out _btnRefreshGeminiModels,
-            out _portalAuthPanel);
-        var tab7 = BuildTab7Requirements(out _requirementPanel);
+        _sectionPanels[5] = BuildSection5AgyAndPortal(
+            out _lblAgyStatusPill, out _lblAgyMessage, out _lblAgyVersionValue, out _lblAgyAccountValue,
+            out _pnlAgyInstallCommand, out _lblAgyInstallCommand, out _cboAgyModel, out _btnRefreshAgyModels,
+            out _btnLoginAgy, out _btnRecheckAgy, out _portalAuthPanel);
+        _sectionPanels[6] = BuildSection6Requirements(out _requirementPanel);
 
-        TabControl.TabPages.Add(tab1);
-        TabControl.TabPages.Add(tab2);
-        TabControl.TabPages.Add(tab3);
-        TabControl.TabPages.Add(tab4);
-        TabControl.TabPages.Add(tab5);
-        TabControl.TabPages.Add(tab6);
-        TabControl.TabPages.Add(tab7);
+        foreach (var pnl in _sectionPanels)
+        {
+            pnl.Dock = DockStyle.Fill;
+            pnl.Visible = false;
+            sectionStack.Controls.Add(pnl);
+        }
 
-        Controls.Add(TabControl);
+        contentHost.Controls.Add(sectionStack);
+        contentHost.Controls.Add(sectionHeaderBar);
+
+        bodyPanel.Controls.Add(contentHost);
+        bodyPanel.Controls.Add(_sidebarPanel);
+
+        Controls.Add(bodyPanel);
         Controls.Add(bottomPanel);
         Controls.Add(headerPanel);
 
-        // Events
+        CancelButton = _btnCancel;
+
         _txtProfileName.TextChanged += (_, _) => _keywordListPanel.ProfileName = _txtProfileName.Text;
+
+        SelectCategory(0);
+    }
+
+    public void SelectCategory(int index)
+    {
+        var clamped = Math.Clamp(index, 0, DefaultCategoryNames.Length - 1);
+        _selectedIndex = clamped;
+        _lblSectionHeading.Text = DefaultCategoryNames[clamped];
+
+        for (int i = 0; i < _sectionPanels.Length; i++)
+        {
+            _sectionPanels[i].Visible = (i == clamped);
+            _sidebarButtons[i].IsActiveCategory = (i == clamped);
+            _sidebarButtons[i].BackColor = (i == clamped) ? AppTheme.NavySoftBg : AppTheme.SurfaceSubtle;
+            _sidebarButtons[i].AccessibleDescription = (i == clamped) ? "Kategori aktif" : string.Empty;
+            _sidebarButtons[i].Invalidate();
+        }
     }
 
     protected override async void OnLoad(EventArgs e)
@@ -385,16 +571,16 @@ public class SettingsForm : Form
         try
         {
             _lblStatus.Text = "Memuat konfigurasi aktif...";
-            _lblStatus.ForeColor = Color.FromArgb(71, 85, 105);
+            _lblStatus.ForeColor = AppTheme.InkSecondary;
 
             var presetsTask = _apiClient.GetPresetsAsync();
             var configTask = _apiClient.GetAppConfigAsync();
             var schedulerTask = RefreshSchedulerStatusAsync();
             var portalTask = RefreshPortalAuthStatusAsync();
             var reqTask = _requirementPanel.LoadRequirementsAsync();
-            var modelsTask = LoadGeminiModelsAsync();
+            var agyTask = LoadAgyStatusAndModelsAsync();
 
-            await Task.WhenAll(presetsTask, configTask, schedulerTask, portalTask, reqTask, modelsTask);
+            await Task.WhenAll(presetsTask, configTask, schedulerTask, portalTask, reqTask, agyTask);
 
             var presets = await presetsTask;
             if (presets != null && presets.Count > 0)
@@ -415,29 +601,29 @@ public class SettingsForm : Form
             {
                 PopulateFromConfig(config);
                 _lblStatus.Text = "Konfigurasi aktif berhasil dimuat.";
-                _lblStatus.ForeColor = Color.FromArgb(22, 101, 52);
+                _lblStatus.ForeColor = AppTheme.Success.Ink;
             }
             else
             {
                 _lblStatus.Text = "Menggunakan konfigurasi default (belum tersimpan).";
+                _lblStatus.ForeColor = AppTheme.InkSecondary;
             }
         }
         catch (Exception ex)
         {
             _lblStatus.Text = $"Gagal memuat konfigurasi: {ex.Message}";
-            _lblStatus.ForeColor = Color.FromArgb(185, 28, 28);
+            _lblStatus.ForeColor = AppTheme.DangerText;
         }
     }
 
     /// <summary>
-    /// Populates Tab 1 to Tab 7 controls from a loaded SaveConfigRequest.
+    /// Populates all section controls from a loaded SaveConfigRequest.
     /// </summary>
     public void PopulateFromConfig(SaveConfigRequest config)
     {
         if (config == null) return;
         _activeConfig = config;
 
-        // Resolve WorkProfile from config.WorkProfile or config.Sources.App.WorkProfile
         var profile = config.WorkProfile ?? config.Sources?.App?.WorkProfile;
         if (profile != null)
         {
@@ -463,7 +649,6 @@ public class SettingsForm : Form
             SetFileExtensions(Array.Empty<string>());
         }
 
-        // Tab 2: Monitored Folders & Git Repositories
         var repos = config.Sources?.Git?.Repositories ?? new List<string>();
         if (repos.Count == 0 && profile?.WatchFolders?.Count > 0)
         {
@@ -474,7 +659,6 @@ public class SettingsForm : Form
             _ = _folderListPanel.LoadFoldersAsync(repos);
         }
 
-        // Tab 3: Git Frequency & Individual Sources
         var gitEnabled = config.Sources?.Git?.Enabled ?? true;
         var appEnabled = config.Sources?.App?.Enabled ?? true;
         var browserEnabled = config.Sources?.Browser?.Enabled ?? false;
@@ -503,45 +687,26 @@ public class SettingsForm : Form
         }
         SetAllowDomains(allowDomains ?? new List<string>());
 
-        // Tab 4: Review Submission Mode
         ReviewMode = config.Review?.Mode ?? "review";
 
-        // Tab 5: Scheduler, Workdays & Notifications
         SetWorkdays(config.Workdays);
         NotifyToast = config.Notify?.Channels?.Contains("toast") ?? true;
         NotifyOnSuccess = config.Notify?.NotifyOnSuccess ?? false;
 
-        // Tab 6: AI Credentials
         if (config.Llm != null)
         {
-            if (!string.IsNullOrWhiteSpace(config.Llm.ApiKey))
-            {
-                GeminiApiKey = config.Llm.ApiKey;
-                _lblGeminiStatus.Text = "🟢 Kunci API tersimpan di sistem";
-                _lblGeminiStatus.ForeColor = Color.FromArgb(22, 101, 52);
-            }
-            else
-            {
-                _lblGeminiStatus.Text = "Status: Belum diuji / belum disetel";
-                _lblGeminiStatus.ForeColor = Color.FromArgb(100, 116, 139);
-            }
-            if (!string.IsNullOrWhiteSpace(config.Llm.Model))
-            {
-                SelectedGeminiModel = config.Llm.Model;
-            }
+            SelectedAgyModel = config.Llm.Model ?? string.Empty;
         }
     }
 
     /// <summary>
-    /// Writes user inputs from Tabs 1-7 back into the target configuration DTO.
+    /// Writes user inputs back into the target configuration DTO using agy provider and omitting api_key.
     /// </summary>
     public void ApplyToConfig(SaveConfigRequest target)
     {
-        // Tab 4
         target.Review ??= new ReviewSettingsDto();
         target.Review.Mode = ReviewMode;
 
-        // Tab 3 & 2
         target.Sources ??= new SourcesSettingsDto();
         target.Sources.Git ??= new GitSourceSettingsDto();
         target.Sources.Git.Enabled = GitEnabled;
@@ -554,7 +719,6 @@ public class SettingsForm : Form
         target.Sources.Browser.Enabled = BrowserEnabled;
         target.Sources.Browser.AllowDomains = GetAllowDomains();
 
-        // Tab 1 WorkProfile
         var profile = target.WorkProfile ?? target.Sources.App.WorkProfile ?? new WorkProfile();
         profile.ProfileName = ProfileName;
         profile.NaturalDescription = NaturalDescription;
@@ -573,35 +737,38 @@ public class SettingsForm : Form
         target.WorkProfile = profile;
         target.Sources.App.WorkProfile = profile;
 
-        // Tab 5: Workdays & Notifications
         target.Workdays = GetActiveWorkdays();
 
         target.Notify ??= new NotifySettingsDto();
         target.Notify.Channels = NotifyToast ? new List<string> { "toast" } : new List<string>();
         target.Notify.NotifyOnSuccess = NotifyOnSuccess;
 
-        // Tab 6: LLM Credentials
         target.Llm ??= new LlmSettingsDto();
-        target.Llm.ApiKey = GeminiApiKey;
-        target.Llm.Model = SelectedGeminiModel;
+        target.Llm.Provider = "agy";
+        target.Llm.Model = SelectedAgyModel;
+        if (target.Llm.TimeoutSeconds <= 0)
+        {
+            target.Llm.TimeoutSeconds = 120;
+        }
+        target.Llm.ApiKey = null;
     }
 
     /// <summary>
-    /// Validates inputs across all tabs before saving.
+    /// Validates inputs across all sections before saving.
     /// </summary>
     public bool ValidateTabs(out string? errorMessage)
     {
         if (string.IsNullOrWhiteSpace(ProfileName))
         {
-            errorMessage = "Nama profil atau peran magang pada Tab 1 tidak boleh kosong.";
-            TabControl.SelectedIndex = 0;
+            errorMessage = "Nama profil atau peran magang pada WorkProfile & Aplikasi tidak boleh kosong.";
+            SelectCategory(0);
             return false;
         }
 
         if (ReviewMode == "auto" && !AutoConfirmed)
         {
-            errorMessage = "Mode pengiriman Otomatis memerlukan persetujuan guardrail konfirmasi pada Tab 4.";
-            TabControl.SelectedIndex = 3;
+            errorMessage = "Mode pengiriman Otomatis memerlukan persetujuan guardrail konfirmasi pada Mode Pengiriman.";
+            SelectCategory(3);
             return false;
         }
 
@@ -610,8 +777,8 @@ public class SettingsForm : Form
             var workdays = GetActiveWorkdays();
             if (workdays.Count == 0)
             {
-                errorMessage = "Pilih minimal satu hari kerja aktif pada Tab 5 ketika penjadwalan otomatis diaktifkan.";
-                TabControl.SelectedIndex = 4;
+                errorMessage = "Pilih minimal satu hari kerja aktif pada Penjadwalan ketika penjadwalan otomatis diaktifkan.";
+                SelectCategory(4);
                 return false;
             }
 
@@ -620,7 +787,7 @@ public class SettingsForm : Form
             if (tReview >= tResume)
             {
                 errorMessage = "Jam eksekusi utama (review sore) harus lebih awal dari jam eksekusi cadangan (resume malam).";
-                TabControl.SelectedIndex = 4;
+                SelectCategory(4);
                 return false;
             }
         }
@@ -630,22 +797,21 @@ public class SettingsForm : Form
     }
 
     /// <summary>
-    /// Collects all inputs from Tabs 1-7, sends payload to POST /api/setup/save,
-    /// registers scheduled tasks if enabled, and updates status.
+    /// Collects all inputs, sends payload to POST /api/setup/save, registers scheduled tasks if enabled, and updates status.
     /// </summary>
     public async Task<bool> SaveAllSettingsAsync()
     {
         if (!ValidateTabs(out var error))
         {
             _lblStatus.Text = error;
-            _lblStatus.ForeColor = Color.FromArgb(185, 28, 28);
+            _lblStatus.ForeColor = AppTheme.DangerText;
             MessageBox.Show(this, error, "Validasi Pengaturan", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
 
         _btnSave.Enabled = false;
         _lblStatus.Text = "Menyimpan pengaturan ke backend...";
-        _lblStatus.ForeColor = Color.FromArgb(71, 85, 105);
+        _lblStatus.ForeColor = AppTheme.InkSecondary;
 
         try
         {
@@ -654,7 +820,7 @@ public class SettingsForm : Form
             if (response != null && response.Success)
             {
                 _lblStatus.Text = "Semua pengaturan berhasil disimpan.";
-                _lblStatus.ForeColor = Color.FromArgb(22, 101, 52);
+                _lblStatus.ForeColor = AppTheme.Success.Ink;
 
                 if (SchedulerEnabled)
                 {
@@ -675,17 +841,15 @@ public class SettingsForm : Form
                 Close();
                 return true;
             }
-            else
-            {
-                _lblStatus.Text = "Gagal menyimpan konfigurasi ke backend.";
-                _lblStatus.ForeColor = Color.FromArgb(185, 28, 28);
-                return false;
-            }
+
+            _lblStatus.Text = "Gagal menyimpan konfigurasi ke backend.";
+            _lblStatus.ForeColor = AppTheme.DangerText;
+            return false;
         }
         catch (Exception ex)
         {
             _lblStatus.Text = $"Error penyimpanan: {ex.Message}";
-            _lblStatus.ForeColor = Color.FromArgb(185, 28, 28);
+            _lblStatus.ForeColor = AppTheme.DangerText;
             return false;
         }
         finally
@@ -694,17 +858,8 @@ public class SettingsForm : Form
         }
     }
 
-    /// <summary>
-    /// Add keyword to Tab 1 keyword panel.
-    /// </summary>
-    public void AddKeyword(string keyword)
-    {
-        _keywordListPanel.AddKeyword(keyword);
-    }
+    public void AddKeyword(string keyword) => _keywordListPanel.AddKeyword(keyword);
 
-    /// <summary>
-    /// Normalizes and returns the list of approved web domains.
-    /// </summary>
     public List<string> GetAllowDomains()
     {
         var raw = _txtAllowDomains.Text;
@@ -741,22 +896,13 @@ public class SettingsForm : Form
         return domains.ToList();
     }
 
-    /// <summary>
-    /// Sets the approved web domains as multiline text.
-    /// </summary>
     public void SetAllowDomains(IEnumerable<string>? domains)
     {
-        if (domains == null)
-        {
-            _txtAllowDomains.Text = string.Empty;
-            return;
-        }
-        _txtAllowDomains.Text = string.Join(Environment.NewLine, domains);
+        _txtAllowDomains.Text = domains == null
+            ? string.Empty
+            : string.Join(Environment.NewLine, domains);
     }
 
-    /// <summary>
-    /// Normalizes and returns the list of monitored project file extensions.
-    /// </summary>
     public List<string> GetFileExtensions()
     {
         var raw = _txtFileExtensions.Text;
@@ -780,20 +926,14 @@ public class SettingsForm : Form
         return extensions.ToList();
     }
 
-    /// <summary>
-    /// Sets monitored project file extensions as comma separated string.
-    /// </summary>
     public void SetFileExtensions(IEnumerable<string>? extensions)
     {
-        if (extensions == null)
-        {
-            _txtFileExtensions.Text = string.Empty;
-            return;
-        }
-        _txtFileExtensions.Text = string.Join(", ", extensions.Select(e => e.StartsWith(".") ? e : "." + e));
+        _txtFileExtensions.Text = extensions == null
+            ? string.Empty
+            : string.Join(", ", extensions.Select(e => e.StartsWith(".") ? e : "." + e));
     }
 
-    #region Tab 5 & 6 Helpers
+    #region Scheduler & Antigravity CLI Helpers
 
     public List<string> GetActiveWorkdays()
     {
@@ -820,15 +960,9 @@ public class SettingsForm : Form
         _chkSun.Checked = set.Contains("sun");
     }
 
-    public void SelectWeekdaysOnly()
-    {
-        SetWorkdays(new[] { "mon", "tue", "wed", "thu", "fri" });
-    }
+    public void SelectWeekdaysOnly() => SetWorkdays(new[] { "mon", "tue", "wed", "thu", "fri" });
 
-    public void SelectAllWorkdays()
-    {
-        SetWorkdays(new[] { "mon", "tue", "wed", "thu", "fri", "sat", "sun" });
-    }
+    public void SelectAllWorkdays() => SetWorkdays(new[] { "mon", "tue", "wed", "thu", "fri", "sat", "sun" });
 
     public async Task RefreshSchedulerStatusAsync()
     {
@@ -839,24 +973,24 @@ public class SettingsForm : Form
             {
                 if (res.IsRegistered)
                 {
-                    _lblSchedulerStatus.Text = $"🟢 Terdaftar Aktif ({res.ReviewTime ?? "16:30"} WIB & {res.ResumeTime ?? "20:00"} WIB)";
-                    _lblSchedulerStatus.ForeColor = Color.FromArgb(22, 101, 52);
-                    _lblSchedulerDetails.Text = $"Tugas Windows: {res.ReviewTaskName} ({res.ReviewTime}) & {res.ResumeTaskName} ({res.ResumeTime}) — Berjalan otomatis di latar belakang.";
-                    _lblSchedulerDetails.ForeColor = Color.FromArgb(71, 85, 105);
+                    _lblSchedulerStatus.Text = $"Terdaftar Aktif ({res.ReviewTime ?? "16:30"} WIB & {res.ResumeTime ?? "20:00"} WIB)";
+                    _lblSchedulerStatus.ForeColor = AppTheme.Success.Ink;
+                    _lblSchedulerDetails.Text = $"Tugas Windows: {res.ReviewTaskName} ({res.ReviewTime}) & {res.ResumeTaskName} ({res.ResumeTime}). Berjalan otomatis di latar belakang.";
+                    _lblSchedulerDetails.ForeColor = AppTheme.InkSecondary;
                 }
                 else
                 {
-                    _lblSchedulerStatus.Text = "⚪ Tidak Ada Jadwal Aktif di Windows Task Scheduler";
-                    _lblSchedulerStatus.ForeColor = Color.FromArgb(100, 116, 139);
+                    _lblSchedulerStatus.Text = "Tidak Ada Jadwal Aktif di Windows Task Scheduler";
+                    _lblSchedulerStatus.ForeColor = AppTheme.InkSecondary;
                     _lblSchedulerDetails.Text = "Belum ada tugas otomatis yang terdaftar di Windows Task Scheduler.";
-                    _lblSchedulerDetails.ForeColor = Color.FromArgb(148, 163, 184);
+                    _lblSchedulerDetails.ForeColor = AppTheme.InkMuted;
                 }
             }
         }
         catch (Exception ex)
         {
-            _lblSchedulerStatus.Text = $"⚠️ Gagal membaca status: {ex.Message}";
-            _lblSchedulerStatus.ForeColor = Color.FromArgb(185, 28, 28);
+            _lblSchedulerStatus.Text = $"Gagal membaca status: {ex.Message}";
+            _lblSchedulerStatus.ForeColor = AppTheme.DangerText;
             _lblSchedulerDetails.Text = string.Empty;
         }
     }
@@ -876,22 +1010,22 @@ public class SettingsForm : Form
             if (res != null && res.Success)
             {
                 _chkSchedulerEnabled.Checked = true;
-                _lblSchedulerStatus.Text = $"🟢 Berhasil didaftarkan ({res.ReviewTime} & {res.ResumeTime})";
-                _lblSchedulerStatus.ForeColor = Color.FromArgb(22, 101, 52);
-                _lblSchedulerDetails.Text = $"Tugas Windows: MagangLog-Review ({res.ReviewTime}) & MagangLog-Resume ({res.ResumeTime}) — Berjalan otomatis.";
-                _lblSchedulerDetails.ForeColor = Color.FromArgb(71, 85, 105);
+                _lblSchedulerStatus.Text = $"Berhasil didaftarkan ({res.ReviewTime} & {res.ResumeTime})";
+                _lblSchedulerStatus.ForeColor = AppTheme.Success.Ink;
+                _lblSchedulerDetails.Text = $"Tugas Windows: MagangLog-Review ({res.ReviewTime}) & MagangLog-Resume ({res.ResumeTime}). Berjalan otomatis.";
+                _lblSchedulerDetails.ForeColor = AppTheme.InkSecondary;
                 MessageBox.Show(this, "Jadwal Windows Task Scheduler berhasil didaftarkan / diperbarui.", "Task Scheduler", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             else
             {
-                _lblSchedulerStatus.Text = "🔴 Gagal mendaftarkan jadwal Windows.";
-                _lblSchedulerStatus.ForeColor = Color.FromArgb(185, 28, 28);
+                _lblSchedulerStatus.Text = "Gagal mendaftarkan jadwal Windows.";
+                _lblSchedulerStatus.ForeColor = AppTheme.DangerText;
             }
         }
         catch (Exception ex)
         {
-            _lblSchedulerStatus.Text = $"🔴 Error: {ex.Message}";
-            _lblSchedulerStatus.ForeColor = Color.FromArgb(185, 28, 28);
+            _lblSchedulerStatus.Text = $"Error: {ex.Message}";
+            _lblSchedulerStatus.ForeColor = AppTheme.DangerText;
         }
         finally
         {
@@ -915,22 +1049,22 @@ public class SettingsForm : Form
             if (res != null && res.Success)
             {
                 _chkSchedulerEnabled.Checked = false;
-                _lblSchedulerStatus.Text = "⚪ Jadwal berhasil dihapus dari Windows Task Scheduler.";
-                _lblSchedulerStatus.ForeColor = Color.FromArgb(100, 116, 139);
+                _lblSchedulerStatus.Text = "Jadwal berhasil dihapus dari Windows Task Scheduler.";
+                _lblSchedulerStatus.ForeColor = AppTheme.InkSecondary;
                 _lblSchedulerDetails.Text = "Semua tugas terjadwal MagangLog telah dihentikan dan dihapus dari sistem.";
-                _lblSchedulerDetails.ForeColor = Color.FromArgb(148, 163, 184);
+                _lblSchedulerDetails.ForeColor = AppTheme.InkMuted;
                 MessageBox.Show(this, "Jadwal Windows Task Scheduler berhasil dihapus dari sistem.", "Task Scheduler", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             else
             {
-                _lblSchedulerStatus.Text = "🔴 Gagal menghapus jadwal Windows.";
-                _lblSchedulerStatus.ForeColor = Color.FromArgb(185, 28, 28);
+                _lblSchedulerStatus.Text = "Gagal menghapus jadwal Windows.";
+                _lblSchedulerStatus.ForeColor = AppTheme.DangerText;
             }
         }
         catch (Exception ex)
         {
-            _lblSchedulerStatus.Text = $"🔴 Error: {ex.Message}";
-            _lblSchedulerStatus.ForeColor = Color.FromArgb(185, 28, 28);
+            _lblSchedulerStatus.Text = $"Error: {ex.Message}";
+            _lblSchedulerStatus.ForeColor = AppTheme.DangerText;
         }
         finally
         {
@@ -938,121 +1072,277 @@ public class SettingsForm : Form
         }
     }
 
-    public async Task DeleteGeminiApiKeyAsync()
+    public async Task LoadAgyStatusAndModelsAsync()
     {
-        var confirm = MessageBox.Show(this,
-            "Apakah Anda yakin ingin menghapus API Key Google AI Studio yang tersimpan dari sistem?",
-            "Konfirmasi Hapus API Key",
-            MessageBoxButtons.YesNo,
-            MessageBoxIcon.Question);
-        if (confirm != DialogResult.Yes) return;
+        if (IsDisposed) return;
 
-        _btnDeleteGeminiApiKey.Enabled = false;
+        SetAgyBusy(true, "Memeriksa status dan model Antigravity CLI (agy)...");
         try
         {
-            await _apiClient.DeleteGeminiKeyAsync();
-            _txtGeminiApiKey.Text = string.Empty;
-            _lblGeminiStatus.Text = "⚪ Kunci API telah dihapus dari sistem.";
-            _lblGeminiStatus.ForeColor = Color.FromArgb(100, 116, 139);
-            IsGeminiValid = false;
-            if (_activeConfig?.Llm != null)
+            await RefreshAgyStatusCoreAsync();
+            if (_agyStatus != null && _agyStatus.Installed && _agyStatus.Authenticated)
             {
-                _activeConfig.Llm.ApiKey = string.Empty;
-            }
-            MessageBox.Show(this, "API Key Google AI Studio berhasil dihapus.", "Kredensial Gemini", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        }
-        catch (Exception ex)
-        {
-            _lblGeminiStatus.Text = $"🔴 Gagal menghapus kunci: {ex.Message}";
-            _lblGeminiStatus.ForeColor = Color.FromArgb(185, 28, 28);
-        }
-        finally
-        {
-            _btnDeleteGeminiApiKey.Enabled = true;
-        }
-    }
-
-    public async Task TestGeminiConnectionAsync()
-    {
-        var key = GeminiApiKey;
-        if (string.IsNullOrWhiteSpace(key))
-        {
-            _lblGeminiStatus.Text = "⚠️ Masukkan API Key terlebih dahulu.";
-            _lblGeminiStatus.ForeColor = Color.FromArgb(185, 28, 28);
-            IsGeminiValid = false;
-            return;
-        }
-
-        _btnTestGemini.Enabled = false;
-        _lblGeminiStatus.Text = "⏳ Menguji koneksi Gemini...";
-        _lblGeminiStatus.ForeColor = Color.FromArgb(71, 85, 105);
-
-        try
-        {
-            var res = await _apiClient.TestGeminiAsync(key);
-            if (res != null && res.Valid)
-            {
-                IsGeminiValid = true;
-                _lblGeminiStatus.Text = $"🟢 API Key Valid (Model: {res.Model})";
-                _lblGeminiStatus.ForeColor = Color.FromArgb(22, 101, 52);
-                await LoadGeminiModelsAsync(key);
+                await RefreshAgyModelsCoreAsync();
             }
             else
             {
-                IsGeminiValid = false;
-                _lblGeminiStatus.Text = "🔴 Kunci API tidak valid atau kuota habis.";
-                _lblGeminiStatus.ForeColor = Color.FromArgb(185, 28, 28);
+                ResetAgyModelItems(Array.Empty<AgyModelItem>(), SelectedAgyModel);
+            }
+        }
+        finally
+        {
+            if (!IsDisposed)
+            {
+                SetAgyBusy(false);
+            }
+        }
+    }
+
+    public async Task RefreshAgyStatusAsync()
+    {
+        if (IsDisposed) return;
+
+        SetAgyBusy(true, "Memeriksa status Antigravity CLI (agy)...");
+        try
+        {
+            await RefreshAgyStatusCoreAsync();
+        }
+        finally
+        {
+            if (!IsDisposed)
+            {
+                SetAgyBusy(false);
+            }
+        }
+    }
+
+    private async Task RefreshAgyStatusCoreAsync()
+    {
+        try
+        {
+            var status = await _apiClient.GetAgyStatusAsync();
+            if (IsDisposed) return;
+            ApplyAgyStatus(status);
+        }
+        catch (Exception ex)
+        {
+            if (IsDisposed) return;
+            ApplyAgyStatus(null, $"Gagal memeriksa status agy: {ex.Message}");
+        }
+    }
+
+    public async Task RefreshAgyModelsAsync()
+    {
+        if (IsDisposed) return;
+
+        _btnRefreshAgyModels.Enabled = false;
+        try
+        {
+            await RefreshAgyModelsCoreAsync();
+        }
+        finally
+        {
+            if (!IsDisposed)
+            {
+                SyncAgyButtons();
+            }
+        }
+    }
+
+    private async Task RefreshAgyModelsCoreAsync()
+    {
+        if (IsDisposed) return;
+
+        var previousSelection = SelectedAgyModel;
+        try
+        {
+            var res = await _apiClient.GetAgyModelsAsync();
+            if (IsDisposed) return;
+
+            if (res != null)
+            {
+                ResetAgyModelItems(res.Models, previousSelection);
+            }
+            else
+            {
+                _lblAgyMessage.Text = "Daftar model belum dapat dimuat. Default Auto digunakan.";
             }
         }
         catch (Exception ex)
         {
-            IsGeminiValid = false;
-            _lblGeminiStatus.Text = $"🔴 Gagal menguji: {ex.Message}";
-            _lblGeminiStatus.ForeColor = Color.FromArgb(185, 28, 28);
-        }
-        finally
-        {
-            _btnTestGemini.Enabled = true;
+            if (!IsDisposed)
+            {
+                _lblAgyMessage.Text = $"Gagal memuat daftar model ({ex.Message}). Default Auto digunakan.";
+            }
         }
     }
 
-    /// <summary>
-    /// Fetches live available Gemini Flash models from Google AI Studio and updates dropdown.
-    /// </summary>
-    public async Task LoadGeminiModelsAsync(string? key = null)
+    public async Task<bool> LaunchAgyLoginAsync()
     {
-        var effectiveKey = string.IsNullOrWhiteSpace(key) ? GeminiApiKey : key;
+        if (IsDisposed) return false;
+
+        SetAgyBusy(true, "Meluncurkan login Antigravity CLI (agy login)...");
         try
         {
-            _btnRefreshGeminiModels.Enabled = false;
-            var response = await _apiClient.GetGeminiModelsAsync(effectiveKey);
-            if (response != null && response.Models != null && response.Models.Count > 0)
-            {
-                var currentSelection = SelectedGeminiModel;
-                _cboGeminiModel.Items.Clear();
-                foreach (var m in response.Models)
-                {
-                    _cboGeminiModel.Items.Add(m.Id);
-                }
+            var res = await _apiClient.LaunchAgyLoginAsync();
+            if (IsDisposed) return false;
 
-                if (!string.IsNullOrEmpty(currentSelection) && _cboGeminiModel.Items.Contains(currentSelection))
-                {
-                    _cboGeminiModel.SelectedItem = currentSelection;
-                }
-                else
-                {
-                    var rec = response.Models.FirstOrDefault(m => m.IsRecommended) ?? response.Models[0];
-                    _cboGeminiModel.SelectedItem = rec.Id;
-                }
+            if (res != null && res.Success && res.Authenticated)
+            {
+                await LoadAgyStatusAndModelsAsync();
+                return _isAgyReady;
             }
+
+            AppTheme.StyleStatusPill(_lblAgyStatusPill, AppTheme.Warning, "Perlu Login");
+            _lblAgyMessage.Text = !string.IsNullOrWhiteSpace(res?.Message)
+                ? res.Message
+                : "Login Antigravity CLI belum selesai. Silakan coba lagi lalu klik Cek Ulang.";
+            _lblAgyMessage.ForeColor = AppTheme.Warning.Ink;
+            _isAgyReady = false;
+            return false;
         }
-        catch
+        catch (Exception ex)
         {
-            // Graceful: keep default options
+            if (IsDisposed) return false;
+            AppTheme.StyleStatusPill(_lblAgyStatusPill, AppTheme.Danger, "Login Gagal");
+            _lblAgyMessage.Text = $"Gagal menjalankan login Antigravity CLI: {ex.Message}";
+            _lblAgyMessage.ForeColor = AppTheme.DangerText;
+            _isAgyReady = false;
+            return false;
         }
         finally
         {
-            _btnRefreshGeminiModels.Enabled = true;
+            if (!IsDisposed)
+            {
+                SetAgyBusy(false);
+            }
+        }
+    }
+
+    public void ApplyAgyStatus(AgyStatusResponse? status, string? fallbackError = null)
+    {
+        _agyStatus = status;
+        _isAgyReady = status != null && status.Installed && status.Authenticated;
+
+        if (status == null)
+        {
+            AppTheme.StyleStatusPill(_lblAgyStatusPill, AppTheme.Danger, "Tidak Terbaca");
+            _lblAgyMessage.Text = fallbackError ?? "Gagal terhubung ke backend untuk memeriksa Antigravity CLI (agy).";
+            _lblAgyMessage.ForeColor = AppTheme.DangerText;
+            _lblAgyVersionValue.Text = "-";
+            _lblAgyAccountValue.Text = "-";
+            _pnlAgyInstallCommand.Visible = false;
+        }
+        else if (!status.Installed)
+        {
+            AppTheme.StyleStatusPill(_lblAgyStatusPill, AppTheme.Danger, "Belum Terpasang");
+            _lblAgyMessage.Text = !string.IsNullOrWhiteSpace(status.Message)
+                ? status.Message
+                : "Antigravity CLI (agy) belum terpasang pada sistem ini.";
+            _lblAgyMessage.ForeColor = AppTheme.DangerText;
+            _lblAgyVersionValue.Text = "Belum terpasang";
+            _lblAgyAccountValue.Text = "-";
+            if (!string.IsNullOrWhiteSpace(status.InstallCommand))
+            {
+                _lblAgyInstallCommand.Text = $"Perintah instalasi: {status.InstallCommand}";
+                _pnlAgyInstallCommand.Visible = true;
+            }
+            else
+            {
+                _pnlAgyInstallCommand.Visible = false;
+            }
+        }
+        else if (!status.Authenticated)
+        {
+            AppTheme.StyleStatusPill(_lblAgyStatusPill, AppTheme.Warning, "Belum Login");
+            _lblAgyMessage.Text = !string.IsNullOrWhiteSpace(status.Message)
+                ? status.Message
+                : "Antigravity CLI (agy) terpasang, tetapi belum login. Klik 'Login / Ganti Akun'.";
+            _lblAgyMessage.ForeColor = AppTheme.Warning.Ink;
+            _lblAgyVersionValue.Text = string.IsNullOrWhiteSpace(status.Version) ? "Terpasang" : status.Version;
+            _lblAgyAccountValue.Text = "Belum login";
+            _pnlAgyInstallCommand.Visible = false;
+        }
+        else
+        {
+            AppTheme.StyleStatusPill(_lblAgyStatusPill, AppTheme.Success, "Siap");
+            _lblAgyMessage.Text = !string.IsNullOrWhiteSpace(status.Message)
+                ? status.Message
+                : "Antigravity CLI (agy) siap digunakan untuk menyusun draf logbook.";
+            _lblAgyMessage.ForeColor = AppTheme.Success.Ink;
+            _lblAgyVersionValue.Text = string.IsNullOrWhiteSpace(status.Version) ? "Terpasang" : status.Version;
+            _lblAgyAccountValue.Text = string.IsNullOrWhiteSpace(status.Account) ? "Terautentikasi" : status.Account;
+            _pnlAgyInstallCommand.Visible = false;
+        }
+
+        SyncAgyButtons();
+    }
+
+    private void SyncAgyButtons()
+    {
+        // Allow switching account in Settings whenever agy is installed.
+        _btnLoginAgy.Enabled = !_isAgyBusy && _agyStatus != null && _agyStatus.Installed;
+        _btnRecheckAgy.Enabled = !_isAgyBusy;
+        _btnRefreshAgyModels.Enabled = !_isAgyBusy && _isAgyReady;
+        _cboAgyModel.Enabled = !_isAgyBusy;
+    }
+
+    private void SetAgyBusy(bool busy, string? message = null)
+    {
+        _isAgyBusy = busy;
+        SyncAgyButtons();
+
+        if (busy && !string.IsNullOrWhiteSpace(message))
+        {
+            AppTheme.StyleStatusPill(_lblAgyStatusPill, AppTheme.Info, "Memeriksa...");
+            _lblAgyMessage.Text = message;
+            _lblAgyMessage.ForeColor = AppTheme.InkSecondary;
+        }
+    }
+
+    private void ResetAgyModelItems(IReadOnlyList<AgyModelItem> models, string preferredModelId)
+    {
+        _cboAgyModel.BeginUpdate();
+        try
+        {
+            _cboAgyModel.Items.Clear();
+            _cboAgyModel.Items.Add(new ModelOption
+            {
+                Id = string.Empty,
+                DisplayText = AutoModelDisplayLabel
+            });
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in models)
+            {
+                var id = (item.Id ?? string.Empty).Trim();
+                if (string.IsNullOrEmpty(id) || !seen.Add(id))
+                {
+                    continue;
+                }
+
+                var label = string.IsNullOrWhiteSpace(item.DisplayName)
+                    ? id
+                    : (string.Equals(item.DisplayName.Trim(), id, StringComparison.OrdinalIgnoreCase)
+                        ? id
+                        : $"{item.DisplayName.Trim()} ({id})");
+                if (item.IsRecommended)
+                {
+                    label += " (Rekomendasi)";
+                }
+
+                _cboAgyModel.Items.Add(new ModelOption
+                {
+                    Id = id,
+                    DisplayText = label
+                });
+            }
+
+            SelectedAgyModel = preferredModelId;
+        }
+        finally
+        {
+            _cboAgyModel.EndUpdate();
         }
     }
 
@@ -1072,39 +1362,131 @@ public class SettingsForm : Form
         {
             Dock = DockStyle.Top,
             Height = 64,
-            BackColor = Color.White,
-            Padding = new Padding(20, 10, 20, 10)
+            BackColor = AppTheme.Surface,
+            Padding = new Padding(AppTheme.SpaceXl, AppTheme.SpaceMd, AppTheme.SpaceXl, AppTheme.SpaceSm)
+        };
+        panel.Paint += (_, e) =>
+        {
+            using var pen = new Pen(AppTheme.Border);
+            e.Graphics.DrawLine(pen, 0, panel.Height - 1, panel.Width, panel.Height - 1);
         };
 
         var lblTitle = new Label
         {
-            Text = "⚙️ Pengaturan Konfigurasi Aplikasi & Integrasi",
+            Text = "Pengaturan Konfigurasi Aplikasi dan Integrasi",
             Dock = DockStyle.Top,
             Height = 24,
-            Font = new Font(Font.FontFamily, 11f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(15, 23, 42)
+            Font = AppTheme.Title,
+            ForeColor = AppTheme.InkPrimary,
+            UseMnemonic = false
         };
 
         var lblSubtitle = new Label
         {
-            Text = "Sesuaikan WorkProfile, direktori repositori, penjadwalan otomatis, kredensial AI, dan status portal.",
+            Text = "Sesuaikan WorkProfile, direktori repositori, penjadwalan otomatis, Antigravity CLI (agy), dan status portal.",
             Dock = DockStyle.Top,
             Height = 20,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(100, 116, 139)
-        };
-
-        var borderBottom = new Panel
-        {
-            Dock = DockStyle.Bottom,
-            Height = 1,
-            BackColor = Color.FromArgb(226, 232, 240)
+            Font = AppTheme.Caption,
+            ForeColor = AppTheme.InkSecondary,
+            UseMnemonic = false
         };
 
         panel.Controls.Add(lblSubtitle);
         panel.Controls.Add(lblTitle);
-        panel.Controls.Add(borderBottom);
         return panel;
+    }
+
+    private Panel BuildSidebarPanel(out SidebarCategoryButton[] buttons)
+    {
+        var sidebar = new Panel
+        {
+            Dock = DockStyle.Left,
+            Width = 220,
+            BackColor = AppTheme.SurfaceSubtle,
+            Padding = new Padding(0, AppTheme.SpaceMd, 0, AppTheme.SpaceMd)
+        };
+        sidebar.Paint += (_, e) =>
+        {
+            using var pen = new Pen(AppTheme.Border);
+            e.Graphics.DrawLine(pen, sidebar.Width - 1, 0, sidebar.Width - 1, sidebar.Height);
+        };
+
+        var lblNavHeading = new Label
+        {
+            Text = "KATEGORI",
+            Dock = DockStyle.Top,
+            Height = 26,
+            Padding = new Padding(AppTheme.SpaceLg, 0, 0, 0),
+            Font = AppTheme.CaptionBold,
+            ForeColor = AppTheme.InkMuted,
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false
+        };
+
+        buttons = new SidebarCategoryButton[DefaultCategoryNames.Length];
+        for (int i = 0; i < DefaultCategoryNames.Length; i++)
+        {
+            var idx = i;
+            var btn = new SidebarCategoryButton
+            {
+                Text = DefaultCategoryNames[i],
+                Dock = DockStyle.Top,
+                Height = 40,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = AppTheme.SurfaceSubtle,
+                ForeColor = AppTheme.InkSecondary,
+                Font = AppTheme.BodyCompact,
+                TextAlign = ContentAlignment.MiddleLeft,
+                Cursor = Cursors.Hand,
+                TabStop = true,
+                TabIndex = i,
+                UseMnemonic = false,
+                AccessibleName = DefaultCategoryNames[i],
+                AccessibleRole = AccessibleRole.PageTab
+            };
+            btn.FlatAppearance.BorderSize = 0;
+            btn.Click += (_, _) => SelectCategory(idx);
+            btn.Enter += (_, _) => btn.Invalidate();
+            btn.Leave += (_, _) => btn.Invalidate();
+            btn.PreviewKeyDown += (_, e) =>
+            {
+                if (e.KeyCode is Keys.Up or Keys.Down)
+                {
+                    e.IsInputKey = true;
+                }
+            };
+            btn.KeyDown += (_, e) =>
+            {
+                if (e.KeyCode == Keys.Down)
+                {
+                    var next = (idx + 1) % DefaultCategoryNames.Length;
+                    _sidebarButtons[next].Focus();
+                    SelectCategory(next);
+                    e.Handled = true;
+                }
+                else if (e.KeyCode == Keys.Up)
+                {
+                    var prev = (idx - 1 + DefaultCategoryNames.Length) % DefaultCategoryNames.Length;
+                    _sidebarButtons[prev].Focus();
+                    SelectCategory(prev);
+                    e.Handled = true;
+                }
+                else if (e.KeyCode is Keys.Enter or Keys.Space)
+                {
+                    SelectCategory(idx);
+                    e.Handled = true;
+                }
+            };
+            buttons[i] = btn;
+        }
+
+        for (int i = buttons.Length - 1; i >= 0; i--)
+        {
+            sidebar.Controls.Add(buttons[i]);
+        }
+        sidebar.Controls.Add(lblNavHeading);
+
+        return sidebar;
     }
 
     private Panel BuildBottomPanel(out Label lblStatus, out Button btnSave, out Button btnCancel)
@@ -1112,25 +1494,24 @@ public class SettingsForm : Form
         var panel = new Panel
         {
             Dock = DockStyle.Bottom,
-            Height = 56,
-            BackColor = Color.White,
-            Padding = new Padding(16, 10, 16, 10)
+            Height = 60,
+            BackColor = AppTheme.SurfaceSubtle,
+            Padding = new Padding(AppTheme.SpaceLg, AppTheme.SpaceMd, AppTheme.SpaceLg, AppTheme.SpaceMd)
         };
-
-        var borderTop = new Panel
+        panel.Paint += (_, e) =>
         {
-            Dock = DockStyle.Top,
-            Height = 1,
-            BackColor = Color.FromArgb(226, 232, 240)
+            using var pen = new Pen(AppTheme.Border);
+            e.Graphics.DrawLine(pen, 0, 0, panel.Width, 0);
         };
 
         lblStatus = new Label
         {
             Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleLeft,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Italic),
-            ForeColor = Color.FromArgb(71, 85, 105),
-            Text = "Siap."
+            Font = AppTheme.BodyCompact,
+            ForeColor = AppTheme.InkSecondary,
+            Text = "Siap.",
+            UseMnemonic = false
         };
 
         btnCancel = new Button
@@ -1139,46 +1520,38 @@ public class SettingsForm : Form
             Dock = DockStyle.Right,
             Width = 90,
             Height = 36,
-            BackColor = Color.FromArgb(241, 245, 249),
-            ForeColor = Color.FromArgb(71, 85, 105),
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Regular),
-            Cursor = Cursors.Hand
+            DialogResult = DialogResult.Cancel,
+            AccessibleName = "Batal dan tutup pengaturan"
         };
-        btnCancel.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+        AppTheme.StyleSecondaryButton(btnCancel);
         btnCancel.Click += (_, _) =>
         {
             DialogResult = DialogResult.Cancel;
             Close();
         };
 
-        var spacer = new Panel { Dock = DockStyle.Right, Width = 10 };
+        var spacer = new Panel { Dock = DockStyle.Right, Width = AppTheme.SpaceSm, BackColor = AppTheme.SurfaceSubtle };
 
         btnSave = new Button
         {
-            Text = "💾 Simpan Semua Pengaturan",
+            Text = "Simpan Semua Pengaturan",
             Dock = DockStyle.Right,
-            Width = 210,
+            Width = 200,
             Height = 36,
-            BackColor = Color.FromArgb(37, 99, 235),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Bold),
-            Cursor = Cursors.Hand
+            AccessibleName = "Simpan semua pengaturan"
         };
-        btnSave.FlatAppearance.BorderSize = 0;
+        AppTheme.StylePrimaryButton(btnSave);
         btnSave.Click += async (_, _) => await SaveAllSettingsAsync();
 
         panel.Controls.Add(lblStatus);
         panel.Controls.Add(btnSave);
         panel.Controls.Add(spacer);
         panel.Controls.Add(btnCancel);
-        panel.Controls.Add(borderTop);
 
         return panel;
     }
 
-    private TabPage BuildTab1WorkProfile(
+    private Panel BuildSection0WorkProfile(
         out TextBox txtProfileName,
         out TextBox txtDesc,
         out Button btnPredict,
@@ -1188,17 +1561,17 @@ public class SettingsForm : Form
         out KeywordListPanel keywordPanel,
         out TextBox txtFileExts)
     {
-        var page = new TabPage("WorkProfile & Aplikasi")
+        var page = new Panel
         {
-            BackColor = Color.White,
-            Padding = new Padding(12)
+            BackColor = AppTheme.Canvas
         };
 
         var topContainer = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 150,
-            Padding = new Padding(0, 0, 0, 6)
+            Height = 160,
+            BackColor = AppTheme.Canvas,
+            Padding = new Padding(0, 0, 0, AppTheme.SpaceSm)
         };
 
         var lblProfile = new Label
@@ -1206,67 +1579,80 @@ public class SettingsForm : Form
             Text = "Nama Peran / Profil Pekerjaan:",
             Dock = DockStyle.Top,
             Height = 20,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(51, 65, 85)
+            Font = AppTheme.CaptionBold,
+            ForeColor = AppTheme.InkSecondary,
+            UseMnemonic = false
         };
 
         txtProfileName = new TextBox
         {
             Dock = DockStyle.Top,
-            Font = new Font(Font.FontFamily, 9.5f, FontStyle.Regular),
-            PlaceholderText = "Misal: Software Engineer, UI/UX Designer, Data Analyst..."
+            Font = AppTheme.Body,
+            BackColor = AppTheme.Surface,
+            ForeColor = AppTheme.InkPrimary,
+            PlaceholderText = "Misal: Software Engineer, UI/UX Designer, Data Analyst...",
+            AccessibleName = "Nama peran atau profil pekerjaan"
         };
 
         var lblDesc = new Label
         {
-            Text = "Deskripsi Tugas & Aktivitas Kerja Harian:",
+            Text = "Deskripsi Tugas dan Aktivitas Kerja Harian:",
             Dock = DockStyle.Top,
-            Height = 22,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(51, 65, 85),
-            Padding = new Padding(0, 4, 0, 0)
+            Height = 24,
+            Font = AppTheme.CaptionBold,
+            ForeColor = AppTheme.InkSecondary,
+            Padding = new Padding(0, AppTheme.SpaceXs, 0, 0),
+            UseMnemonic = false
         };
 
         txtDesc = new TextBox
         {
             Dock = DockStyle.Top,
             Multiline = true,
-            Height = 44,
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Regular),
+            AcceptsReturn = true,
+            Height = 48,
+            Font = AppTheme.BodyCompact,
+            BackColor = AppTheme.Surface,
+            ForeColor = AppTheme.InkPrimary,
             ScrollBars = ScrollBars.Vertical,
-            PlaceholderText = "Ceritakan aktivitas harian Anda untuk prediksi kata kunci AI..."
+            PlaceholderText = "Ceritakan aktivitas harian Anda untuk prediksi kata kunci melalui Antigravity CLI (agy)...",
+            AccessibleName = "Deskripsi tugas dan aktivitas harian"
         };
 
-        var actionRow = new Panel
+        var actionRow = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 36,
-            Padding = new Padding(0, 6, 0, 0)
+            Height = 38,
+            ColumnCount = 3,
+            RowCount = 1,
+            BackColor = AppTheme.Canvas,
+            Margin = Padding.Empty,
+            Padding = new Padding(0, AppTheme.SpaceXs, 0, 0)
         };
+        actionRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        actionRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        actionRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 
         btnPredict = new Button
         {
-            Text = "✨ Prediksi Ulang dengan AI",
-            Dock = DockStyle.Left,
-            Width = 190,
-            Height = 30,
-            BackColor = Color.FromArgb(37, 99, 235),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Bold),
-            Cursor = Cursors.Hand
+            Text = "Prediksi Ulang (agy)",
+            Width = 166,
+            Height = 32,
+            Margin = new Padding(0, 0, AppTheme.SpaceSm, 0),
+            AccessibleName = "Prediksi ulang kata kunci dengan Antigravity CLI"
         };
-        btnPredict.FlatAppearance.BorderSize = 0;
+        AppTheme.StylePrimaryButton(btnPredict);
         btnPredict.Click += async (_, _) => await PredictProfileAiAsync();
 
         var lblOr = new Label
         {
             Text = "atau",
-            Dock = DockStyle.Left,
-            Width = 45,
-            TextAlign = ContentAlignment.MiddleCenter,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(100, 116, 139)
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 0, AppTheme.SpaceSm, 0),
+            Font = AppTheme.Caption,
+            ForeColor = AppTheme.InkMuted,
+            UseMnemonic = false
         };
 
         cboPresets = new ComboBox
@@ -1274,15 +1660,19 @@ public class SettingsForm : Form
             Dock = DockStyle.Left,
             Width = 220,
             DropDownStyle = ComboBoxStyle.DropDownList,
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Regular)
+            Font = AppTheme.BodyCompact,
+            BackColor = AppTheme.Surface,
+            ForeColor = AppTheme.InkPrimary,
+            Margin = new Padding(0, 3, 0, 3),
+            AccessibleName = "Pilih preset peran kerja standar"
         };
         cboPresets.Items.Add("Pilih Preset Standar...");
         cboPresets.SelectedIndex = 0;
         cboPresets.SelectedIndexChanged += (_, _) => HandlePresetSelected();
 
-        actionRow.Controls.Add(cboPresets);
-        actionRow.Controls.Add(lblOr);
-        actionRow.Controls.Add(btnPredict);
+        actionRow.Controls.Add(btnPredict, 0, 0);
+        actionRow.Controls.Add(lblOr, 1, 0);
+        actionRow.Controls.Add(cboPresets, 2, 0);
 
         topContainer.Controls.Add(actionRow);
         topContainer.Controls.Add(txtDesc);
@@ -1293,17 +1683,22 @@ public class SettingsForm : Form
         pnlAiBanner = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 32,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(0, 32),
             Visible = false,
-            BackColor = Color.FromArgb(239, 246, 255),
-            Padding = new Padding(8, 6, 8, 6)
+            BackColor = AppTheme.Info.Background,
+            BorderStyle = BorderStyle.FixedSingle,
+            Padding = new Padding(AppTheme.SpaceSm, AppTheme.SpaceXs, AppTheme.SpaceSm, AppTheme.SpaceXs)
         };
         lblAiBanner = new Label
         {
-            Dock = DockStyle.Fill,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(29, 78, 216),
-            TextAlign = ContentAlignment.MiddleLeft
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            Font = AppTheme.CaptionBold,
+            ForeColor = AppTheme.Info.Ink,
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false
         };
         pnlAiBanner.Controls.Add(lblAiBanner);
 
@@ -1311,23 +1706,28 @@ public class SettingsForm : Form
         {
             Dock = DockStyle.Bottom,
             Height = 56,
-            Padding = new Padding(0, 6, 0, 0)
+            BackColor = AppTheme.Canvas,
+            Padding = new Padding(0, AppTheme.SpaceSm, 0, 0)
         };
 
         var lblExt = new Label
         {
             Text = "Ekstensi Berkas Proyek yang Dipantau:",
             Dock = DockStyle.Top,
-            Height = 18,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(51, 65, 85)
+            Height = 20,
+            Font = AppTheme.CaptionBold,
+            ForeColor = AppTheme.InkSecondary,
+            UseMnemonic = false
         };
 
         txtFileExts = new TextBox
         {
             Dock = DockStyle.Top,
-            Font = new Font(Font.FontFamily, 9.5f, FontStyle.Regular),
-            PlaceholderText = "Misal: .cs, .py, .fig, .pbix, .sql, .tsx..."
+            Font = AppTheme.Body,
+            BackColor = AppTheme.Surface,
+            ForeColor = AppTheme.InkPrimary,
+            PlaceholderText = "Misal: .cs, .py, .fig, .pbix, .sql, .tsx...",
+            AccessibleName = "Ekstensi berkas proyek yang dipantau"
         };
 
         extPanel.Controls.Add(txtFileExts);
@@ -1351,13 +1751,13 @@ public class SettingsForm : Form
         var desc = NaturalDescription;
         if (string.IsNullOrWhiteSpace(desc))
         {
-            ShowAiBanner("Tuliskan deskripsi aktivitas kerja harian terlebih dahulu.", isError: true);
+            ShowAiBanner("Tuliskan deskripsi aktivitas kerja harian terlebih dahulu.", AppTheme.Danger);
             return;
         }
 
         _btnPredictProfile.Enabled = false;
         var originalText = _btnPredictProfile.Text;
-        _btnPredictProfile.Text = "⏳ Memprediksi...";
+        _btnPredictProfile.Text = "Memprediksi...";
 
         try
         {
@@ -1381,16 +1781,23 @@ public class SettingsForm : Form
                     SetFileExtensions(exts);
                 }
 
-                ShowAiBanner($"✅ Berhasil memprediksi profil dari AI ({keywords.Count} kata kunci terdeteksi).", isError: false);
+                if (string.Equals(res.Source, "agy", StringComparison.OrdinalIgnoreCase))
+                {
+                    ShowAiBanner($"Berhasil memprediksi profil dari Antigravity CLI ({keywords.Count} kata kunci terdeteksi).", AppTheme.Success);
+                }
+                else
+                {
+                    ShowAiBanner($"Mode offline: kata kunci diisi dari preset terdekat ({keywords.Count} kata kunci).", AppTheme.Warning);
+                }
             }
             else
             {
-                ShowAiBanner("Tidak dapat memprediksi kata kunci dari AI. Silakan gunakan preset atau input manual.", isError: true);
+                ShowAiBanner("Tidak dapat memprediksi kata kunci dari Antigravity CLI. Silakan gunakan preset atau input manual.", AppTheme.Danger);
             }
         }
         catch (Exception ex)
         {
-            ShowAiBanner($"Gagal memprediksi: {ex.Message}", isError: true);
+            ShowAiBanner($"Gagal memprediksi: {ex.Message}", AppTheme.Danger);
         }
         finally
         {
@@ -1420,50 +1827,52 @@ public class SettingsForm : Form
                 SetFileExtensions(exts);
             }
 
-            ShowAiBanner($"✅ Preset '{preset.ProfileName}' berhasil diterapkan.", isError: false);
+            ShowAiBanner($"Preset '{preset.ProfileName}' berhasil diterapkan.", AppTheme.Success);
         }
     }
 
-    private void ShowAiBanner(string message, bool isError)
+    private void ShowAiBanner(string message, StatusColorPair palette)
     {
         _isAiBannerVisible = true;
         _lblAiBanner.Text = message;
-        _lblAiBanner.ForeColor = isError ? Color.FromArgb(185, 28, 28) : Color.FromArgb(22, 101, 52);
-        _pnlAiBanner.BackColor = isError ? Color.FromArgb(254, 242, 242) : Color.FromArgb(240, 253, 244);
+        _lblAiBanner.ForeColor = palette.Ink;
+        _pnlAiBanner.BackColor = palette.Background;
         _pnlAiBanner.Visible = true;
     }
 
-    private TabPage BuildTab2Folders(out FolderListPanel folderPanel)
+    private Panel BuildSection1Folders(out FolderListPanel folderPanel)
     {
-        var page = new TabPage("Folder Proyek")
+        var page = new Panel
         {
-            BackColor = Color.White,
-            Padding = new Padding(12)
+            BackColor = AppTheme.Canvas
         };
 
         var promptPanel = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 44,
-            Padding = new Padding(0, 0, 0, 6)
+            Height = 46,
+            BackColor = AppTheme.Canvas,
+            Padding = new Padding(0, 0, 0, AppTheme.SpaceXs)
         };
 
         var lblTitle = new Label
         {
-            Text = "Direktori Kerja & Repositori Git yang Dipantau:",
+            Text = "Direktori Kerja dan Repositori Git yang Dipantau:",
             Dock = DockStyle.Top,
-            Height = 20,
-            Font = new Font(Font.FontFamily, 9.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(30, 41, 59)
+            Height = 22,
+            Font = AppTheme.CardTitle,
+            ForeColor = AppTheme.InkPrimary,
+            UseMnemonic = false
         };
 
         var lblSub = new Label
         {
-            Text = "Tambahkan folder proyek lokal Anda. Sistem akan memantau commit log Git (🔀) dan perubahan berkas lokal.",
+            Text = "Tambahkan folder proyek lokal Anda. Sistem memantau commit log Git dan perubahan berkas lokal.",
             Dock = DockStyle.Top,
-            Height = 18,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(100, 116, 139)
+            Height = 20,
+            Font = AppTheme.Caption,
+            ForeColor = AppTheme.InkSecondary,
+            UseMnemonic = false
         };
 
         promptPanel.Controls.Add(lblSub);
@@ -1476,11 +1885,10 @@ public class SettingsForm : Form
 
         page.Controls.Add(folderPanel);
         page.Controls.Add(promptPanel);
-
         return page;
     }
 
-    private TabPage BuildTab3SourcesAndPrivacy(
+    private Panel BuildSection2SourcesAndPrivacy(
         out RadioButton rdoSering,
         out RadioButton rdoJarang,
         out RadioButton rdoTidak,
@@ -1489,98 +1897,131 @@ public class SettingsForm : Form
         out CheckBox chkBrowser,
         out TextBox txtDomains)
     {
-        var page = new TabPage("Sumber Data & Privasi")
+        var page = new Panel
         {
-            BackColor = Color.White,
-            Padding = new Padding(14),
+            BackColor = AppTheme.Canvas,
             AutoScroll = true
         };
 
         var privacyBanner = new Panel
         {
             Dock = DockStyle.Bottom,
-            Height = 56,
-            BackColor = Color.FromArgb(239, 246, 255),
-            BorderStyle = BorderStyle.FixedSingle,
-            Padding = new Padding(12, 8, 12, 8)
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(AppTheme.SpaceMd, AppTheme.SpaceSm, AppTheme.SpaceMd, AppTheme.SpaceSm)
         };
+        AppTheme.StyleSurfaceCard(privacyBanner, subtle: true);
 
         var lblPrivacy = new Label
         {
-            Text = "🔒 Jaminan Privasi: Seluruh pemindaian aktivitas (Git, aplikasi, browser) berjalan 100% lokal di mesin Anda. Tidak ada data pribadi atau konten rahasia yang dikirim keluar selain draf logbook resmi yang Anda setujui.",
-            Dock = DockStyle.Fill,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(29, 78, 216),
-            TextAlign = ContentAlignment.MiddleLeft
+            Text = "Jaminan Privasi: Seluruh pemindaian aktivitas (Git, aplikasi, browser) berjalan 100% lokal di mesin Anda. Tidak ada data pribadi atau konten rahasia yang dikirim keluar selain draf logbook resmi yang Anda setujui.",
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            Font = AppTheme.Caption,
+            ForeColor = AppTheme.InkSecondary,
+            UseMnemonic = false
         };
         privacyBanner.Controls.Add(lblPrivacy);
 
-        var grpGit = new GroupBox
+        var gitCard = new Panel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(AppTheme.SpaceMd, AppTheme.SpaceSm, AppTheme.SpaceMd, AppTheme.SpaceSm)
+        };
+        AppTheme.StyleSurfaceCard(gitCard, subtle: false);
+
+        var lblGitHeader = new Label
         {
             Text = "Intensitas Penggunaan Git",
             Dock = DockStyle.Top,
-            Height = 110,
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(30, 41, 59),
-            Padding = new Padding(12)
+            Height = 22,
+            Font = AppTheme.CardTitle,
+            ForeColor = AppTheme.InkPrimary,
+            UseMnemonic = false
         };
 
         rdoSering = new RadioButton
         {
-            Text = "Sering — hampir tiap hari push/commit (fokus utama Git commits)",
+            Text = "Sering: hampir tiap hari push/commit (fokus utama Git commits)",
             Dock = DockStyle.Top,
             Height = 24,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular),
-            Checked = true
+            Font = AppTheme.BodyCompact,
+            ForeColor = AppTheme.InkPrimary,
+            Checked = true,
+            Cursor = Cursors.Hand,
+            UseMnemonic = false
         };
 
         rdoJarang = new RadioButton
         {
-            Text = "Jarang — seimbang antara berkas dokumen, aplikasi, dan Git",
+            Text = "Jarang: seimbang antara berkas dokumen, aplikasi, dan Git",
             Dock = DockStyle.Top,
             Height = 24,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular)
+            Font = AppTheme.BodyCompact,
+            ForeColor = AppTheme.InkPrimary,
+            Cursor = Cursors.Hand,
+            UseMnemonic = false
         };
 
         rdoTidak = new RadioButton
         {
-            Text = "Tidak sama sekali — non-coding (hanya aplikasi desktop & peramban)",
+            Text = "Tidak sama sekali: non-coding (hanya aplikasi desktop dan peramban)",
             Dock = DockStyle.Top,
             Height = 24,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular)
+            Font = AppTheme.BodyCompact,
+            ForeColor = AppTheme.InkPrimary,
+            Cursor = Cursors.Hand,
+            UseMnemonic = false
         };
 
-        grpGit.Controls.Add(rdoTidak);
-        grpGit.Controls.Add(rdoJarang);
-        grpGit.Controls.Add(rdoSering);
+        gitCard.Controls.Add(rdoTidak);
+        gitCard.Controls.Add(rdoJarang);
+        gitCard.Controls.Add(rdoSering);
+        gitCard.Controls.Add(lblGitHeader);
 
-        var grpSources = new GroupBox
+        var sourcesCard = new Panel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(AppTheme.SpaceMd, AppTheme.SpaceSm, AppTheme.SpaceMd, AppTheme.SpaceSm)
+        };
+        AppTheme.StyleSurfaceCard(sourcesCard, subtle: false);
+
+        var lblSourcesHeader = new Label
         {
             Text = "Toggle Sumber Bukti Kegiatan Individual",
             Dock = DockStyle.Top,
-            Height = 115,
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(30, 41, 59),
-            Padding = new Padding(12),
-            Margin = new Padding(0, 10, 0, 0)
+            Height = 22,
+            Font = AppTheme.CardTitle,
+            ForeColor = AppTheme.InkPrimary,
+            UseMnemonic = false
         };
 
         chkGit = new CheckBox
         {
-            Text = "Pantau Repositori Git & Log Commit (sources.git.enabled)",
+            Text = "Pantau Repositori Git dan Log Commit (sources.git.enabled)",
             Dock = DockStyle.Top,
             Height = 26,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular),
-            Checked = true
+            Font = AppTheme.BodyCompact,
+            ForeColor = AppTheme.InkPrimary,
+            Checked = true,
+            Cursor = Cursors.Hand,
+            UseMnemonic = false
         };
 
         chkApp = new CheckBox
         {
-            Text = "Pantau Jendela & Proses Aplikasi Desktop Aktif (sources.app.enabled)",
+            Text = "Pantau Jendela dan Proses Aplikasi Desktop Aktif (sources.app.enabled)",
             Dock = DockStyle.Top,
             Height = 26,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular),
-            Checked = true
+            Font = AppTheme.BodyCompact,
+            ForeColor = AppTheme.InkPrimary,
+            Checked = true,
+            Cursor = Cursors.Hand,
+            UseMnemonic = false
         };
 
         chkBrowser = new CheckBox
@@ -1588,45 +2029,56 @@ public class SettingsForm : Form
             Text = "Pantau Riwayat Peramban / Browser Disetujui (sources.browser.enabled)",
             Dock = DockStyle.Top,
             Height = 26,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular),
-            Checked = false
+            Font = AppTheme.BodyCompact,
+            ForeColor = AppTheme.InkPrimary,
+            Checked = false,
+            Cursor = Cursors.Hand,
+            UseMnemonic = false
         };
 
-        grpSources.Controls.Add(chkBrowser);
-        grpSources.Controls.Add(chkApp);
-        grpSources.Controls.Add(chkGit);
+        sourcesCard.Controls.Add(chkBrowser);
+        sourcesCard.Controls.Add(chkApp);
+        sourcesCard.Controls.Add(chkGit);
+        sourcesCard.Controls.Add(lblSourcesHeader);
 
         var pnlAllowlist = new Panel
         {
             Dock = DockStyle.Fill,
-            Padding = new Padding(0, 10, 0, 10)
+            BackColor = AppTheme.Canvas,
+            Padding = new Padding(0, AppTheme.SpaceSm, 0, AppTheme.SpaceSm)
         };
 
         var lblAllowTitle = new Label
         {
             Text = "Daftar Domain Browser yang Disetujui (Approved Allowlist):",
             Dock = DockStyle.Top,
-            Height = 20,
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(30, 41, 59)
+            Height = 22,
+            Font = AppTheme.CardTitle,
+            ForeColor = AppTheme.InkPrimary,
+            UseMnemonic = false
         };
 
         var lblAllowSub = new Label
         {
             Text = "Batasi riwayat peramban hanya pada situs kerja resmi (satu domain per baris, mis. github.com, learn.microsoft.com):",
             Dock = DockStyle.Top,
-            Height = 18,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(100, 116, 139)
+            Height = 20,
+            Font = AppTheme.Caption,
+            ForeColor = AppTheme.InkSecondary,
+            UseMnemonic = false
         };
 
         txtDomains = new TextBox
         {
             Dock = DockStyle.Fill,
             Multiline = true,
+            AcceptsReturn = true,
             ScrollBars = ScrollBars.Vertical,
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Regular),
-            PlaceholderText = "github.com\nlearn.microsoft.com\nstackoverflow.com"
+            Font = AppTheme.BodyCompact,
+            BackColor = AppTheme.Surface,
+            ForeColor = AppTheme.InkPrimary,
+            PlaceholderText = "github.com\nlearn.microsoft.com\nstackoverflow.com",
+            AccessibleName = "Daftar domain browser yang diizinkan"
         };
 
         pnlAllowlist.Controls.Add(txtDomains);
@@ -1634,8 +2086,9 @@ public class SettingsForm : Form
         pnlAllowlist.Controls.Add(lblAllowTitle);
 
         page.Controls.Add(pnlAllowlist);
-        page.Controls.Add(grpSources);
-        page.Controls.Add(grpGit);
+        page.Controls.Add(sourcesCard);
+        page.Controls.Add(new Panel { Dock = DockStyle.Top, Height = AppTheme.SpaceSm, BackColor = AppTheme.Canvas });
+        page.Controls.Add(gitCard);
         page.Controls.Add(privacyBanner);
 
         var localTidak = rdoTidak;
@@ -1643,77 +2096,62 @@ public class SettingsForm : Form
         var localJarang = rdoJarang;
         var localChkGit = chkGit;
 
-        localTidak.CheckedChanged += (_, _) =>
-        {
-            if (localTidak.Checked)
-            {
-                localChkGit.Checked = false;
-            }
-        };
-        localSering.CheckedChanged += (_, _) =>
-        {
-            if (localSering.Checked)
-            {
-                localChkGit.Checked = true;
-            }
-        };
-        localJarang.CheckedChanged += (_, _) =>
-        {
-            if (localJarang.Checked)
-            {
-                localChkGit.Checked = true;
-            }
-        };
+        localTidak.CheckedChanged += (_, _) => { if (localTidak.Checked) localChkGit.Checked = false; };
+        localSering.CheckedChanged += (_, _) => { if (localSering.Checked) localChkGit.Checked = true; };
+        localJarang.CheckedChanged += (_, _) => { if (localJarang.Checked) localChkGit.Checked = true; };
 
         return page;
     }
 
-    private TabPage BuildTab4ReviewMode(
+    private Panel BuildSection3ReviewMode(
         out RadioButton rdoReview,
         out RadioButton rdoNotify,
         out RadioButton rdoAuto,
+        out Panel cardReview,
+        out Panel cardNotify,
+        out Panel cardAuto,
         out Panel pnlWarning,
         out CheckBox chkConfirm)
     {
-        var page = new TabPage("Mode Pengiriman")
+        var page = new Panel
         {
-            BackColor = Color.White,
-            Padding = new Padding(14)
+            BackColor = AppTheme.Canvas,
+            AutoScroll = true
         };
 
         var lblTitle = new Label
         {
             Text = "Pilih Mode Pengiriman Logbook ke Portal Monev Kemnaker:",
             Dock = DockStyle.Top,
-            Height = 24,
-            Font = new Font(Font.FontFamily, 9.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(30, 41, 59)
+            Height = 26,
+            Font = AppTheme.CardTitle,
+            ForeColor = AppTheme.InkPrimary,
+            UseMnemonic = false
         };
 
         var optionsContainer = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 185,
-            Padding = new Padding(0, 6, 0, 6)
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            BackColor = AppTheme.Canvas,
+            Padding = new Padding(0, AppTheme.SpaceXs, 0, AppTheme.SpaceSm)
         };
 
-        var reviewCard = CreateModeOptionCard(
-            out rdoReview,
-            "Review Dulu (Direkomendasikan)",
-            "AI menyusun draf logbook harian, Anda meninjau dan menyetujuinya di dashboard sebelum dikirim ke portal Monev Kemnaker.",
-            0);
-
-        var notifyCard = CreateModeOptionCard(
-            out rdoNotify,
-            "Notifikasi Saja",
-            "AI menyusun draf logbook secara lokal dan mengirimkan notifikasi pengingat, namun portal submission tidak dijalankan secara otomatis.",
-            58);
-
-        var autoCard = CreateModeOptionCard(
+        cardAuto = CreateModeOptionCard(
             out rdoAuto,
             "Otomatis (Full Access)",
-            "AI menyusun draf dan langsung mengirimkannya secara otomatis ke portal Monev Kemnaker tanpa konfirmasi manual.",
-            116);
+            "Draf disusun dan langsung dikirim secara otomatis ke portal Monev Kemnaker tanpa konfirmasi manual.");
+
+        cardNotify = CreateModeOptionCard(
+            out rdoNotify,
+            "Notifikasi Saja",
+            "Draf logbook disusun lokal dan notifikasi pengingat dikirim, namun pengiriman portal tidak dijalankan otomatis.");
+
+        cardReview = CreateModeOptionCard(
+            out rdoReview,
+            "Review Dulu (Direkomendasikan)",
+            "Draf logbook harian disusun untuk Anda tinjau dan setujui di dashboard sebelum dikirim ke portal Monev Kemnaker.");
 
         var localRdoReview = rdoReview;
         var localRdoNotify = rdoNotify;
@@ -1726,6 +2164,7 @@ public class SettingsForm : Form
                 localRdoNotify.Checked = false;
                 localRdoAuto.Checked = false;
                 UpdateAutoWarningVisibility();
+                RefreshModeCardStyles();
             }
         };
         localRdoNotify.CheckedChanged += (_, _) =>
@@ -1735,6 +2174,7 @@ public class SettingsForm : Form
                 localRdoReview.Checked = false;
                 localRdoAuto.Checked = false;
                 UpdateAutoWarningVisibility();
+                RefreshModeCardStyles();
             }
         };
         localRdoAuto.CheckedChanged += (_, _) =>
@@ -1744,54 +2184,63 @@ public class SettingsForm : Form
                 localRdoReview.Checked = false;
                 localRdoNotify.Checked = false;
                 UpdateAutoWarningVisibility();
+                RefreshModeCardStyles();
             }
         };
+
+        optionsContainer.Controls.Add(cardAuto);
+        optionsContainer.Controls.Add(new Panel { Dock = DockStyle.Top, Height = AppTheme.SpaceSm, BackColor = AppTheme.Canvas });
+        optionsContainer.Controls.Add(cardNotify);
+        optionsContainer.Controls.Add(new Panel { Dock = DockStyle.Top, Height = AppTheme.SpaceSm, BackColor = AppTheme.Canvas });
+        optionsContainer.Controls.Add(cardReview);
 
         pnlWarning = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 120,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             Visible = false,
-            BackColor = Color.FromArgb(254, 242, 242),
+            BackColor = AppTheme.Danger.Background,
             BorderStyle = BorderStyle.FixedSingle,
-            Padding = new Padding(14, 10, 14, 10)
+            Padding = new Padding(AppTheme.SpaceMd, AppTheme.SpaceSm, AppTheme.SpaceMd, AppTheme.SpaceSm)
         };
 
         var lblWarnTitle = new Label
         {
-            Text = "⚠️ Peringatan Risiko Keamanan Mode Otomatis",
+            Text = "Peringatan Risiko Keamanan Mode Otomatis",
             Dock = DockStyle.Top,
             Height = 20,
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(185, 28, 28)
+            Font = AppTheme.CardTitle,
+            ForeColor = AppTheme.Danger.Ink,
+            UseMnemonic = false
         };
 
         var lblWarnDesc = new Label
         {
-            Text = "Draf logbook harian yang dibuat AI akan langsung dikirim ke portal Kemnaker atas nama Anda tanpa review manual. Pastikan Anda telah memeriksa keakuratan data dan konfigurasi sebelum mengaktifkan mode ini.",
+            Text = "Draf logbook harian yang dibuat akan langsung dikirim ke portal Kemnaker atas nama Anda tanpa review manual. Pastikan Anda telah memeriksa keakuratan data dan konfigurasi sebelum mengaktifkan mode ini.",
             Dock = DockStyle.Top,
-            Height = 36,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(153, 27, 27)
+            AutoSize = true,
+            Font = AppTheme.Caption,
+            ForeColor = AppTheme.Danger.Ink,
+            Padding = new Padding(0, AppTheme.SpaceXs, 0, AppTheme.SpaceXs),
+            UseMnemonic = false
         };
 
         chkConfirm = new CheckBox
         {
             Text = "Saya memahami dan menyetujui pengiriman otomatis ke portal Kemnaker tanpa review manual.",
             Dock = DockStyle.Top,
-            Height = 28,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(153, 27, 27),
-            Checked = false
+            AutoSize = true,
+            Font = AppTheme.CaptionBold,
+            ForeColor = AppTheme.Danger.Ink,
+            Checked = false,
+            Cursor = Cursors.Hand,
+            UseMnemonic = false
         };
 
         pnlWarning.Controls.Add(chkConfirm);
         pnlWarning.Controls.Add(lblWarnDesc);
         pnlWarning.Controls.Add(lblWarnTitle);
-
-        optionsContainer.Controls.Add(autoCard);
-        optionsContainer.Controls.Add(notifyCard);
-        optionsContainer.Controls.Add(reviewCard);
 
         localRdoReview.Checked = true;
 
@@ -1811,47 +2260,70 @@ public class SettingsForm : Form
         }
     }
 
-    private Panel CreateModeOptionCard(out RadioButton rdo, string title, string description, int topOffset)
+    private void RefreshModeCardStyles()
     {
-        var panel = new Panel
+        if (_cardReview == null || _cardNotify == null || _cardAuto == null) return;
+        AppTheme.StyleSelectableCard(_cardReview, _rdoReview.Checked, _rdoReview.Focused);
+        AppTheme.StyleSelectableCard(_cardNotify, _rdoNotify.Checked, _rdoNotify.Focused);
+        AppTheme.StyleSelectableCard(_cardAuto, _rdoAuto.Checked, _rdoAuto.Focused);
+    }
+
+    private Panel CreateModeOptionCard(out RadioButton rdo, string title, string description)
+    {
+        var card = new Panel
         {
-            Location = new Point(4, topOffset),
-            Size = new Size(800, 52),
-            BackColor = Color.FromArgb(248, 250, 252),
-            BorderStyle = BorderStyle.FixedSingle,
-            Padding = new Padding(8, 4, 8, 4)
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(AppTheme.SpaceMd, AppTheme.SpaceSm, AppTheme.SpaceMd, AppTheme.SpaceSm)
         };
 
         rdo = new RadioButton
         {
             Text = title,
             Dock = DockStyle.Top,
-            Height = 22,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(30, 41, 59)
+            AutoSize = true,
+            Font = AppTheme.CardTitle,
+            ForeColor = AppTheme.InkPrimary,
+            BackColor = Color.Transparent,
+            Cursor = Cursors.Hand,
+            UseMnemonic = false
         };
 
         var lblDesc = new Label
         {
             Text = description,
             Dock = DockStyle.Top,
-            Height = 22,
-            Font = new Font(Font.FontFamily, 8f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(100, 116, 139),
-            Padding = new Padding(22, 0, 0, 0)
+            AutoSize = true,
+            Font = AppTheme.Caption,
+            ForeColor = AppTheme.InkSecondary,
+            BackColor = Color.Transparent,
+            Padding = new Padding(22, 2, 0, 0),
+            Cursor = Cursors.Hand,
+            UseMnemonic = false
         };
 
-        panel.Controls.Add(lblDesc);
-        panel.Controls.Add(rdo);
-
         var localRdo = rdo;
-        panel.Click += (_, _) => localRdo.Checked = true;
-        lblDesc.Click += (_, _) => localRdo.Checked = true;
+        card.Click += (_, _) =>
+        {
+            localRdo.Focus();
+            localRdo.Checked = true;
+        };
+        lblDesc.Click += (_, _) =>
+        {
+            localRdo.Focus();
+            localRdo.Checked = true;
+        };
+        localRdo.Enter += (_, _) => AppTheme.StyleSelectableCard(card, localRdo.Checked, isFocused: true);
+        localRdo.Leave += (_, _) => AppTheme.StyleSelectableCard(card, localRdo.Checked, isFocused: false);
 
-        return panel;
+        card.Controls.Add(lblDesc);
+        card.Controls.Add(rdo);
+        AppTheme.StyleSelectableCard(card, isSelected: false, isFocused: false);
+        return card;
     }
 
-    private TabPage BuildTab5Scheduler(
+    private Panel BuildSection4Scheduler(
         out CheckBox chkEnabled,
         out DateTimePicker dtpReview,
         out DateTimePicker dtpResume,
@@ -1870,225 +2342,318 @@ public class SettingsForm : Form
         out ComboBox cboLeadTime,
         out CheckBox chkNotifySuccess)
     {
-        var page = new TabPage("Jadwal Otomatis")
+        var page = new Panel
         {
-            BackColor = Color.White,
-            Padding = new Padding(14),
+            BackColor = AppTheme.Canvas,
             AutoScroll = true
         };
 
-        // 1. Enable Daily Automation Checkbox
         chkEnabled = new CheckBox
         {
             Text = "Aktifkan Penjadwalan Otomatis Harian (scheduler.enabled)",
             Dock = DockStyle.Top,
             Height = 28,
-            Font = new Font(Font.FontFamily, 9.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(30, 41, 59),
-            Checked = true
+            Font = AppTheme.CardTitle,
+            ForeColor = AppTheme.InkPrimary,
+            Checked = true,
+            Cursor = Cursors.Hand,
+            UseMnemonic = false
         };
 
-        // 2. Dual Execution Time Picker Group
-        var grpTimes = new GroupBox
+        // Dual Execution Times Card
+        var timesCard = new Panel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(AppTheme.SpaceMd, AppTheme.SpaceSm, AppTheme.SpaceMd, AppTheme.SpaceSm)
+        };
+        AppTheme.StyleSurfaceCard(timesCard, subtle: false);
+
+        var lblTimesHeader = new Label
         {
             Text = "Jam Eksekusi Harian (WIB)",
             Dock = DockStyle.Top,
-            Height = 85,
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(30, 41, 59),
-            Padding = new Padding(12)
+            Height = 22,
+            Font = AppTheme.CardTitle,
+            ForeColor = AppTheme.InkPrimary,
+            UseMnemonic = false
+        };
+
+        var timesRow = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            BackColor = AppTheme.Surface,
+            WrapContents = true,
+            Padding = new Padding(0, AppTheme.SpaceXs, 0, 0)
         };
 
         var lblReview = new Label
         {
             Text = "Draf Sore:",
-            Location = new Point(14, 28),
-            Size = new Size(80, 24),
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular)
+            AutoSize = true,
+            Font = AppTheme.BodyCompact,
+            ForeColor = AppTheme.InkSecondary,
+            Margin = new Padding(0, 6, AppTheme.SpaceXs, 0),
+            UseMnemonic = false
         };
         dtpReview = new DateTimePicker
         {
             Format = DateTimePickerFormat.Custom,
             CustomFormat = "HH:mm",
             ShowUpDown = true,
-            Location = new Point(96, 26),
-            Size = new Size(80, 24),
-            Font = new Font(Font.FontFamily, 9.5f, FontStyle.Bold),
-            Value = DateTime.Today.AddHours(16).AddMinutes(30)
+            Size = new Size(80, 26),
+            Font = AppTheme.CardTitle,
+            Value = DateTime.Today.AddHours(16).AddMinutes(30),
+            Margin = new Padding(0, 2, AppTheme.SpaceXl, 0),
+            AccessibleName = "Jam draf sore"
         };
 
         var lblResume = new Label
         {
             Text = "Resume Malam:",
-            Location = new Point(220, 28),
-            Size = new Size(100, 24),
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular)
+            AutoSize = true,
+            Font = AppTheme.BodyCompact,
+            ForeColor = AppTheme.InkSecondary,
+            Margin = new Padding(0, 6, AppTheme.SpaceXs, 0),
+            UseMnemonic = false
         };
         dtpResume = new DateTimePicker
         {
             Format = DateTimePickerFormat.Custom,
             CustomFormat = "HH:mm",
             ShowUpDown = true,
-            Location = new Point(325, 26),
-            Size = new Size(80, 24),
-            Font = new Font(Font.FontFamily, 9.5f, FontStyle.Bold),
-            Value = DateTime.Today.AddHours(20)
+            Size = new Size(80, 26),
+            Font = AppTheme.CardTitle,
+            Value = DateTime.Today.AddHours(20),
+            Margin = new Padding(0, 2, 0, 0),
+            AccessibleName = "Jam resume malam"
         };
 
-        grpTimes.Controls.Add(lblReview);
-        grpTimes.Controls.Add(dtpReview);
-        grpTimes.Controls.Add(lblResume);
-        grpTimes.Controls.Add(dtpResume);
+        timesRow.Controls.Add(lblReview);
+        timesRow.Controls.Add(dtpReview);
+        timesRow.Controls.Add(lblResume);
+        timesRow.Controls.Add(dtpResume);
+        timesCard.Controls.Add(timesRow);
+        timesCard.Controls.Add(lblTimesHeader);
 
-        // 3. Active Workdays Selection Group
-        var grpDays = new GroupBox
+        // Active Workdays Card
+        var daysCard = new Panel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(AppTheme.SpaceMd, AppTheme.SpaceSm, AppTheme.SpaceMd, AppTheme.SpaceSm)
+        };
+        AppTheme.StyleSurfaceCard(daysCard, subtle: false);
+
+        var lblDaysHeader = new Label
         {
             Text = "Pilihan Hari Kerja Aktif",
             Dock = DockStyle.Top,
-            Height = 100,
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(30, 41, 59),
-            Padding = new Padding(12)
+            Height = 22,
+            Font = AppTheme.CardTitle,
+            ForeColor = AppTheme.InkPrimary,
+            UseMnemonic = false
         };
 
-        chkMon = new CheckBox { Text = "Senin", Location = new Point(16, 24), Size = new Size(65, 22), Checked = true };
-        chkTue = new CheckBox { Text = "Selasa", Location = new Point(85, 24), Size = new Size(65, 22), Checked = true };
-        chkWed = new CheckBox { Text = "Rabu", Location = new Point(155, 24), Size = new Size(65, 22), Checked = true };
-        chkThu = new CheckBox { Text = "Kamis", Location = new Point(225, 24), Size = new Size(65, 22), Checked = true };
-        chkFri = new CheckBox { Text = "Jumat", Location = new Point(295, 24), Size = new Size(65, 22), Checked = true };
-        chkSat = new CheckBox { Text = "Sabtu", Location = new Point(365, 24), Size = new Size(65, 22), Checked = false };
-        chkSun = new CheckBox { Text = "Minggu", Location = new Point(435, 24), Size = new Size(70, 22), Checked = false };
+        var daysFlow = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            BackColor = AppTheme.Surface,
+            WrapContents = true,
+            Padding = new Padding(0, AppTheme.SpaceXs, 0, AppTheme.SpaceXs)
+        };
+
+        chkMon = CreateDayCheckBox("Senin", true);
+        chkTue = CreateDayCheckBox("Selasa", true);
+        chkWed = CreateDayCheckBox("Rabu", true);
+        chkThu = CreateDayCheckBox("Kamis", true);
+        chkFri = CreateDayCheckBox("Jumat", true);
+        chkSat = CreateDayCheckBox("Sabtu", false);
+        chkSun = CreateDayCheckBox("Minggu", false);
+        daysFlow.Controls.AddRange(new Control[] { chkMon, chkTue, chkWed, chkThu, chkFri, chkSat, chkSun });
+
+        var dayBtnsFlow = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            BackColor = AppTheme.Surface,
+            WrapContents = true
+        };
 
         var btnWeekdays = new Button
         {
-            Text = "Hari Kerja (Senin–Jumat)",
-            Location = new Point(16, 56),
-            Size = new Size(170, 28),
-            BackColor = Color.FromArgb(241, 245, 249),
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular),
-            Cursor = Cursors.Hand
+            Text = "Hari Kerja (Senin-Jumat)",
+            Width = 176,
+            Height = 28,
+            Margin = new Padding(0, 0, AppTheme.SpaceSm, 0),
+            AccessibleName = "Pilih hari kerja Senin sampai Jumat"
         };
+        AppTheme.StyleSecondaryButton(btnWeekdays);
         btnWeekdays.Click += (_, _) => SelectWeekdaysOnly();
 
         var btnAllDays = new Button
         {
             Text = "Pilih Semua",
-            Location = new Point(195, 56),
-            Size = new Size(110, 28),
-            BackColor = Color.FromArgb(241, 245, 249),
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular),
-            Cursor = Cursors.Hand
+            Width = 104,
+            Height = 28,
+            AccessibleName = "Pilih semua hari"
         };
+        AppTheme.StyleSecondaryButton(btnAllDays);
         btnAllDays.Click += (_, _) => SelectAllWorkdays();
 
-        grpDays.Controls.Add(chkMon);
-        grpDays.Controls.Add(chkTue);
-        grpDays.Controls.Add(chkWed);
-        grpDays.Controls.Add(chkThu);
-        grpDays.Controls.Add(chkFri);
-        grpDays.Controls.Add(chkSat);
-        grpDays.Controls.Add(chkSun);
-        grpDays.Controls.Add(btnWeekdays);
-        grpDays.Controls.Add(btnAllDays);
+        dayBtnsFlow.Controls.Add(btnWeekdays);
+        dayBtnsFlow.Controls.Add(btnAllDays);
+        daysCard.Controls.Add(dayBtnsFlow);
+        daysCard.Controls.Add(daysFlow);
+        daysCard.Controls.Add(lblDaysHeader);
 
-        // 4. Windows Task Scheduler Integration Group
-        var grpScheduler = new GroupBox
+        // Windows Task Scheduler Card
+        var schedulerCard = new Panel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(AppTheme.SpaceMd, AppTheme.SpaceSm, AppTheme.SpaceMd, AppTheme.SpaceSm)
+        };
+        AppTheme.StyleSurfaceCard(schedulerCard, subtle: false);
+
+        var lblSchedulerHeader = new Label
         {
             Text = "Integrasi Windows Task Scheduler",
             Dock = DockStyle.Top,
-            Height = 130,
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(30, 41, 59),
-            Padding = new Padding(12)
+            Height = 22,
+            Font = AppTheme.CardTitle,
+            ForeColor = AppTheme.InkPrimary,
+            UseMnemonic = false
         };
 
         lblStatus = new Label
         {
-            Text = "⚪ Memeriksa status registrasi Task Scheduler...",
-            Location = new Point(16, 24),
-            Size = new Size(600, 22),
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(71, 85, 105)
+            Text = "Memeriksa status registrasi Task Scheduler...",
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            Font = AppTheme.BodyCompact,
+            ForeColor = AppTheme.InkSecondary,
+            Padding = new Padding(0, AppTheme.SpaceXs, 0, 2),
+            UseMnemonic = false
         };
 
         lblDetails = new Label
         {
             Text = "Memeriksa detail tugas di host Windows...",
-            Location = new Point(16, 48),
-            Size = new Size(650, 20),
-            Font = new Font(Font.FontFamily, 8f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(100, 116, 139)
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            Font = AppTheme.Caption,
+            ForeColor = AppTheme.InkMuted,
+            Padding = new Padding(0, 0, 0, AppTheme.SpaceSm),
+            UseMnemonic = false
+        };
+
+        var schedBtnsFlow = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            BackColor = AppTheme.Surface,
+            WrapContents = true
         };
 
         btnRegister = new Button
         {
-            Text = "📅 Daftarkan / Perbarui Jadwal",
-            Location = new Point(16, 75),
-            Size = new Size(245, 32),
-            BackColor = Color.FromArgb(37, 99, 235),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Bold),
-            Cursor = Cursors.Hand
+            Text = "Daftarkan / Perbarui Jadwal",
+            Width = 212,
+            Height = 32,
+            Margin = new Padding(0, 0, AppTheme.SpaceSm, 0),
+            AccessibleName = "Daftarkan atau perbarui jadwal Windows Task Scheduler"
         };
-        btnRegister.FlatAppearance.BorderSize = 0;
+        AppTheme.StylePrimaryButton(btnRegister);
         btnRegister.Click += async (_, _) => await RegisterSchedulerAsync();
 
         btnUnregister = new Button
         {
-            Text = "🗑️ Hapus Jadwal",
-            Location = new Point(275, 75),
-            Size = new Size(180, 32),
-            BackColor = Color.FromArgb(241, 245, 249),
-            ForeColor = Color.FromArgb(185, 28, 28),
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Bold),
-            Cursor = Cursors.Hand
+            Text = "Hapus Jadwal",
+            Width = 128,
+            Height = 32,
+            AccessibleName = "Hapus jadwal Windows Task Scheduler"
         };
-        btnUnregister.FlatAppearance.BorderColor = Color.FromArgb(252, 165, 165);
+        AppTheme.StyleSecondaryButton(btnUnregister);
         btnUnregister.Click += async (_, _) => await UnregisterSchedulerAsync();
 
-        grpScheduler.Controls.Add(lblStatus);
-        grpScheduler.Controls.Add(lblDetails);
-        grpScheduler.Controls.Add(btnRegister);
-        grpScheduler.Controls.Add(btnUnregister);
+        schedBtnsFlow.Controls.Add(btnRegister);
+        schedBtnsFlow.Controls.Add(btnUnregister);
+        schedulerCard.Controls.Add(schedBtnsFlow);
+        schedulerCard.Controls.Add(lblDetails);
+        schedulerCard.Controls.Add(lblStatus);
+        schedulerCard.Controls.Add(lblSchedulerHeader);
 
-        // 5. Desktop Notifications Preferences
-        var grpNotify = new GroupBox
+        // Notifications Card
+        var notifyCard = new Panel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(AppTheme.SpaceMd, AppTheme.SpaceSm, AppTheme.SpaceMd, AppTheme.SpaceSm)
+        };
+        AppTheme.StyleSurfaceCard(notifyCard, subtle: true);
+
+        var lblNotifyHeader = new Label
         {
             Text = "Preferensi Notifikasi Desktop",
             Dock = DockStyle.Top,
-            Height = 110,
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(30, 41, 59),
-            Padding = new Padding(12)
+            Height = 22,
+            Font = AppTheme.CardTitle,
+            ForeColor = AppTheme.InkPrimary,
+            UseMnemonic = false
         };
 
         chkNotifyToast = new CheckBox
         {
             Text = "Kirim Notifikasi Windows Toast (notify.channels)",
-            Location = new Point(16, 24),
-            Size = new Size(350, 22),
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular),
-            Checked = true
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            Font = AppTheme.BodyCompact,
+            ForeColor = AppTheme.InkPrimary,
+            Checked = true,
+            Cursor = Cursors.Hand,
+            UseMnemonic = false
+        };
+
+        var notifyOptionsRow = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            BackColor = AppTheme.SurfaceSubtle,
+            WrapContents = true,
+            Padding = new Padding(0, AppTheme.SpaceXs, 0, 0)
         };
 
         var lblLeadTime = new Label
         {
             Text = "Waktu Pengingat Awal:",
-            Location = new Point(16, 56),
-            Size = new Size(140, 22),
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular)
+            AutoSize = true,
+            Font = AppTheme.Caption,
+            ForeColor = AppTheme.InkSecondary,
+            Margin = new Padding(0, 6, AppTheme.SpaceXs, 0),
+            UseMnemonic = false
         };
 
         cboLeadTime = new ComboBox
         {
-            Location = new Point(160, 54),
             Size = new Size(160, 24),
             DropDownStyle = ComboBoxStyle.DropDownList,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular)
+            Font = AppTheme.BodyCompact,
+            BackColor = AppTheme.Surface,
+            ForeColor = AppTheme.InkPrimary,
+            Margin = new Padding(0, 2, AppTheme.SpaceLg, 0),
+            AccessibleName = "Waktu pengingat awal notifikasi"
         };
         cboLeadTime.Items.AddRange(new object[] { "Tepat Waktu", "15 Menit Sebelum", "30 Menit Sebelum", "60 Menit Sebelum" });
         cboLeadTime.SelectedIndex = 1;
@@ -2096,222 +2661,360 @@ public class SettingsForm : Form
         chkNotifySuccess = new CheckBox
         {
             Text = "Notifikasi status sukses (meskipun tanpa aksi manual)",
-            Location = new Point(340, 56),
-            Size = new Size(380, 22),
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular),
-            Checked = false
+            AutoSize = true,
+            Font = AppTheme.Caption,
+            ForeColor = AppTheme.InkPrimary,
+            Checked = false,
+            Margin = new Padding(0, 4, 0, 0),
+            Cursor = Cursors.Hand,
+            UseMnemonic = false
         };
 
-        grpNotify.Controls.Add(chkNotifyToast);
-        grpNotify.Controls.Add(lblLeadTime);
-        grpNotify.Controls.Add(cboLeadTime);
-        grpNotify.Controls.Add(chkNotifySuccess);
+        notifyOptionsRow.Controls.Add(lblLeadTime);
+        notifyOptionsRow.Controls.Add(cboLeadTime);
+        notifyOptionsRow.Controls.Add(chkNotifySuccess);
+        notifyCard.Controls.Add(notifyOptionsRow);
+        notifyCard.Controls.Add(chkNotifyToast);
+        notifyCard.Controls.Add(lblNotifyHeader);
 
-        page.Controls.Add(grpNotify);
-        page.Controls.Add(grpScheduler);
-        page.Controls.Add(grpDays);
-        page.Controls.Add(grpTimes);
+        page.Controls.Add(notifyCard);
+        page.Controls.Add(new Panel { Dock = DockStyle.Top, Height = AppTheme.SpaceSm, BackColor = AppTheme.Canvas });
+        page.Controls.Add(schedulerCard);
+        page.Controls.Add(new Panel { Dock = DockStyle.Top, Height = AppTheme.SpaceSm, BackColor = AppTheme.Canvas });
+        page.Controls.Add(daysCard);
+        page.Controls.Add(new Panel { Dock = DockStyle.Top, Height = AppTheme.SpaceSm, BackColor = AppTheme.Canvas });
+        page.Controls.Add(timesCard);
+        page.Controls.Add(new Panel { Dock = DockStyle.Top, Height = AppTheme.SpaceXs, BackColor = AppTheme.Canvas });
         page.Controls.Add(chkEnabled);
 
         return page;
     }
 
-    private TabPage BuildTab6CredentialsAndPortal(
-        out TextBox txtApiKey,
-        out CheckBox chkShow,
-        out Button btnTest,
-        out Button btnDeleteApiKey,
-        out Label lblGeminiStatus,
-        out ComboBox cboGeminiModel,
+    private static CheckBox CreateDayCheckBox(string text, bool isChecked) => new()
+    {
+        Text = text,
+        AutoSize = true,
+        Checked = isChecked,
+        Font = AppTheme.BodyCompact,
+        ForeColor = AppTheme.InkPrimary,
+        Margin = new Padding(0, 0, AppTheme.SpaceMd, AppTheme.SpaceXs),
+        Cursor = Cursors.Hand,
+        UseMnemonic = false
+    };
+
+    private Panel BuildSection5AgyAndPortal(
+        out Label lblStatusPill,
+        out Label lblMessage,
+        out Label lblVersionValue,
+        out Label lblAccountValue,
+        out Panel pnlInstallCommand,
+        out Label lblInstallCommand,
+        out ComboBox cboModel,
         out Button btnRefreshModels,
+        out Button btnLogin,
+        out Button btnRecheck,
         out PortalAuthPanel portalAuthPanel)
     {
-        var page = new TabPage("Kredensial & Portal")
+        var page = new Panel
         {
-            BackColor = Color.White,
-            Padding = new Padding(14),
+            BackColor = AppTheme.Canvas,
             AutoScroll = true
         };
 
-        // 1. Google Gemini AI Credentials Group
-        var grpGemini = new GroupBox
+        // 1. Antigravity CLI (agy) Card
+        var agyCard = new Panel
         {
-            Text = "Kredensial Google AI Studio (Gemini)",
             Dock = DockStyle.Top,
-            Height = 225,
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(30, 41, 59),
-            Padding = new Padding(12)
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(AppTheme.SpaceLg, AppTheme.SpaceMd, AppTheme.SpaceLg, AppTheme.SpaceMd)
+        };
+        AppTheme.StyleSurfaceCard(agyCard, subtle: false);
+
+        var agyLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1,
+            RowCount = 5,
+            BackColor = AppTheme.Surface,
+            Margin = Padding.Empty
+        };
+        agyLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+
+        var headerRow = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 2,
+            RowCount = 1,
+            BackColor = AppTheme.Surface,
+            Margin = new Padding(0, 0, 0, AppTheme.SpaceSm)
+        };
+        headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+        var lblHeader = new Label
+        {
+            Text = "Antigravity CLI (agy)",
+            Font = AppTheme.CardTitle,
+            ForeColor = AppTheme.NavyPrimary,
+            AutoSize = true,
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false
         };
 
-        var lblKey = new Label
+        lblStatusPill = new Label
         {
-            Text = "Google AI Studio API Key:",
-            Location = new Point(14, 26),
-            Size = new Size(200, 20),
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular)
+            AutoSize = true,
+            MinimumSize = new Size(108, 24),
+            Anchor = AnchorStyles.Right,
+            UseMnemonic = false
+        };
+        AppTheme.StyleStatusPill(lblStatusPill, AppTheme.Info, "Memeriksa...");
+
+        headerRow.Controls.Add(lblHeader, 0, 0);
+        headerRow.Controls.Add(lblStatusPill, 1, 0);
+
+        lblMessage = new Label
+        {
+            Text = "Memeriksa instalasi dan sesi login Antigravity CLI (agy)...",
+            Font = AppTheme.BodyCompact,
+            ForeColor = AppTheme.InkSecondary,
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            Margin = new Padding(0, 0, 0, AppTheme.SpaceSm),
+            UseMnemonic = false
         };
 
-        txtApiKey = new TextBox
+        var metaGrid = new TableLayoutPanel
         {
-            Location = new Point(16, 48),
-            Size = new Size(520, 26),
-            UseSystemPasswordChar = true,
-            Font = new Font("Consolas", 9.5f, FontStyle.Regular),
-            PlaceholderText = "Tempel API key Google AI Studio (AIzaSy...)"
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 2,
+            RowCount = 2,
+            BackColor = AppTheme.SurfaceSubtle,
+            Margin = new Padding(0, 0, 0, AppTheme.SpaceSm),
+            Padding = new Padding(AppTheme.SpaceMd, AppTheme.SpaceSm, AppTheme.SpaceMd, AppTheme.SpaceSm)
         };
+        metaGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110f));
+        metaGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 
-        chkShow = new CheckBox
+        var lblVerKey = new Label
         {
-            Text = "Tampilkan Kunci",
-            Location = new Point(545, 50),
-            Size = new Size(120, 22),
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular)
+            Text = "Versi agy:",
+            Font = AppTheme.CaptionBold,
+            ForeColor = AppTheme.InkSecondary,
+            AutoSize = true,
+            Margin = new Padding(0, 2, AppTheme.SpaceSm, 2),
+            UseMnemonic = false
         };
-        var localTxtApiKey = txtApiKey;
-        var localChkShow = chkShow;
-        localChkShow.CheckedChanged += (_, _) => localTxtApiKey.UseSystemPasswordChar = !localChkShow.Checked;
+        lblVersionValue = new Label
+        {
+            Text = "Memeriksa...",
+            Font = AppTheme.BodyCompact,
+            ForeColor = AppTheme.InkPrimary,
+            AutoSize = true,
+            Margin = new Padding(0, 2, 0, 2),
+            UseMnemonic = false
+        };
+        var lblAccKey = new Label
+        {
+            Text = "Akun Login:",
+            Font = AppTheme.CaptionBold,
+            ForeColor = AppTheme.InkSecondary,
+            AutoSize = true,
+            Margin = new Padding(0, 2, AppTheme.SpaceSm, 2),
+            UseMnemonic = false
+        };
+        lblAccountValue = new Label
+        {
+            Text = "Belum terdeteksi",
+            Font = AppTheme.BodyCompact,
+            ForeColor = AppTheme.InkPrimary,
+            AutoSize = true,
+            Margin = new Padding(0, 2, 0, 2),
+            UseMnemonic = false
+        };
+        metaGrid.Controls.Add(lblVerKey, 0, 0);
+        metaGrid.Controls.Add(lblVersionValue, 1, 0);
+        metaGrid.Controls.Add(lblAccKey, 0, 1);
+        metaGrid.Controls.Add(lblAccountValue, 1, 1);
+
+        pnlInstallCommand = new Panel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Visible = false,
+            Margin = new Padding(0, 0, 0, AppTheme.SpaceSm),
+            Padding = new Padding(AppTheme.SpaceMd, AppTheme.SpaceSm, AppTheme.SpaceMd, AppTheme.SpaceSm)
+        };
+        AppTheme.StyleSurfaceCard(pnlInstallCommand, subtle: true);
+        lblInstallCommand = new Label
+        {
+            Text = string.Empty,
+            Font = AppTheme.Caption,
+            ForeColor = AppTheme.DangerText,
+            BackColor = AppTheme.SurfaceSubtle,
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            UseMnemonic = false
+        };
+        pnlInstallCommand.Controls.Add(lblInstallCommand);
+
+        var controlsStack = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1,
+            RowCount = 2,
+            BackColor = AppTheme.Surface,
+            Margin = Padding.Empty
+        };
+        controlsStack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+
+        var modelRow = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 3,
+            RowCount = 1,
+            BackColor = AppTheme.Surface,
+            Margin = new Padding(0, 0, 0, AppTheme.SpaceSm)
+        };
+        modelRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        modelRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        modelRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
         var lblModel = new Label
         {
-            Text = "Model Gemini Terpilih (Free Tier):",
-            Location = new Point(14, 82),
-            Size = new Size(250, 18),
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular)
+            Text = "Model (opsional):",
+            Font = AppTheme.CaptionBold,
+            ForeColor = AppTheme.InkSecondary,
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 0, AppTheme.SpaceSm, 0),
+            UseMnemonic = false
         };
 
-        cboGeminiModel = new ComboBox
+        cboModel = new ComboBox
         {
-            Location = new Point(16, 102),
-            Size = new Size(350, 26),
+            Dock = DockStyle.Fill,
+            MinimumSize = new Size(160, 28),
             DropDownStyle = ComboBoxStyle.DropDownList,
-            Font = new Font("Segoe UI", 9f, FontStyle.Regular)
+            Font = AppTheme.BodyCompact,
+            BackColor = AppTheme.Surface,
+            ForeColor = AppTheme.InkPrimary,
+            Margin = new Padding(0, 2, AppTheme.SpaceSm, 2),
+            AccessibleName = "Pilih model Antigravity CLI"
         };
-        cboGeminiModel.Items.AddRange(new object[]
-        {
-            "gemini-3.5-flash",
-            "gemini-3.8-flash",
-            "gemini-flash-latest",
-            "gemini-3.7-flash"
-        });
-        cboGeminiModel.SelectedItem = "gemini-3.5-flash";
+        cboModel.Items.Add(new ModelOption { Id = string.Empty, DisplayText = AutoModelDisplayLabel });
+        cboModel.SelectedIndex = 0;
 
         btnRefreshModels = new Button
         {
-            Text = "🔄 Perbarui Model",
-            Location = new Point(376, 100),
-            Size = new Size(160, 28),
-            BackColor = Color.FromArgb(241, 245, 249),
-            ForeColor = Color.FromArgb(30, 41, 59),
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular),
-            Cursor = Cursors.Hand
+            Text = "Segarkan Model",
+            Width = 128,
+            Height = 30,
+            Anchor = AnchorStyles.Right,
+            AccessibleName = "Segarkan daftar model Antigravity CLI"
         };
-        btnRefreshModels.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
-        btnRefreshModels.Click += async (_, _) => await LoadGeminiModelsAsync(localTxtApiKey.Text);
+        AppTheme.StyleSecondaryButton(btnRefreshModels);
+        btnRefreshModels.Click += async (_, _) => await RefreshAgyModelsAsync();
 
-        btnTest = new Button
+        modelRow.Controls.Add(lblModel, 0, 0);
+        modelRow.Controls.Add(cboModel, 1, 0);
+        modelRow.Controls.Add(btnRefreshModels, 2, 0);
+
+        var buttonRow = new FlowLayoutPanel
         {
-            Text = "⚡ Tes Koneksi",
-            Location = new Point(16, 142),
-            Size = new Size(140, 32),
-            BackColor = Color.FromArgb(37, 99, 235),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Bold),
-            Cursor = Cursors.Hand
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            BackColor = AppTheme.Surface,
+            WrapContents = true
         };
-        btnTest.FlatAppearance.BorderSize = 0;
-        btnTest.Click += async (_, _) => await TestGeminiConnectionAsync();
 
-        btnDeleteApiKey = new Button
+        btnLogin = new Button
         {
-            Text = "🗑️ Hapus Kunci",
-            Location = new Point(164, 142),
-            Size = new Size(130, 32),
-            BackColor = Color.FromArgb(254, 242, 242),
-            ForeColor = Color.FromArgb(185, 28, 28),
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Bold),
-            Cursor = Cursors.Hand
+            Text = "Login / Ganti Akun",
+            Width = 160,
+            Height = 34,
+            Margin = new Padding(0, 0, AppTheme.SpaceSm, 0),
+            AccessibleName = "Login atau ganti akun Antigravity CLI"
         };
-        btnDeleteApiKey.FlatAppearance.BorderColor = Color.FromArgb(252, 165, 165);
-        btnDeleteApiKey.Click += async (_, _) => await DeleteGeminiApiKeyAsync();
+        AppTheme.StyleAccentButton(btnLogin);
+        btnLogin.Click += async (_, _) => await LaunchAgyLoginAsync();
 
-        lblGeminiStatus = new Label
+        btnRecheck = new Button
         {
-            Text = "Status: Belum diuji",
-            Location = new Point(304, 149),
-            Size = new Size(370, 22),
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(100, 116, 139)
+            Text = "Cek Ulang",
+            Width = 104,
+            Height = 34,
+            AccessibleName = "Cek ulang status Antigravity CLI"
         };
+        AppTheme.StyleSecondaryButton(btnRecheck);
+        btnRecheck.Click += async (_, _) => await LoadAgyStatusAndModelsAsync();
 
-        var lblKeyNote = new Label
-        {
-            Text = "ℹ️ Kunci API disimpan lokal dan model dipilih otomatis dari daftar aktif Google AI Studio.",
-            Location = new Point(16, 186),
-            Size = new Size(650, 20),
-            Font = new Font(Font.FontFamily, 8f, FontStyle.Italic),
-            ForeColor = Color.FromArgb(100, 116, 139)
-        };
+        buttonRow.Controls.Add(btnLogin);
+        buttonRow.Controls.Add(btnRecheck);
 
-        grpGemini.Controls.Add(lblKey);
-        grpGemini.Controls.Add(txtApiKey);
-        grpGemini.Controls.Add(chkShow);
-        grpGemini.Controls.Add(lblModel);
-        grpGemini.Controls.Add(cboGeminiModel);
-        grpGemini.Controls.Add(btnRefreshModels);
-        grpGemini.Controls.Add(btnTest);
-        grpGemini.Controls.Add(btnDeleteApiKey);
-        grpGemini.Controls.Add(lblGeminiStatus);
-        grpGemini.Controls.Add(lblKeyNote);
+        controlsStack.Controls.Add(modelRow, 0, 0);
+        controlsStack.Controls.Add(buttonRow, 0, 1);
 
-        // 2. MagangHub Kemnaker Portal Authentication Group
+        agyLayout.Controls.Add(headerRow, 0, 0);
+        agyLayout.Controls.Add(lblMessage, 0, 1);
+        agyLayout.Controls.Add(metaGrid, 0, 2);
+        agyLayout.Controls.Add(pnlInstallCommand, 0, 3);
+        agyLayout.Controls.Add(controlsStack, 0, 4);
+
+        agyCard.Controls.Add(agyLayout);
+
+        // 2. MagangHub Kemnaker Portal Authentication Card
         portalAuthPanel = new PortalAuthPanel(
             _apiClient,
             groupTitle: "Sesi Autentikasi Portal Monev Kemnaker",
-            panelHeight: 162,
-            cardBackColor: Color.White)
-        {
-            Margin = new Padding(0, 12, 0, 0)
-        };
+            panelHeight: 152,
+            cardBackColor: AppTheme.Surface);
 
         page.Controls.Add(portalAuthPanel);
-        page.Controls.Add(grpGemini);
+        page.Controls.Add(new Panel { Dock = DockStyle.Top, Height = AppTheme.SpaceMd, BackColor = AppTheme.Canvas });
+        page.Controls.Add(agyCard);
 
         return page;
     }
 
-    private TabPage BuildTab7Requirements(out RequirementListPanel requirementPanel)
+    private Panel BuildSection6Requirements(out RequirementListPanel requirementPanel)
     {
-        var page = new TabPage("Requirement Sistem")
+        var page = new Panel
         {
-            BackColor = Color.White,
-            Padding = new Padding(12)
+            BackColor = AppTheme.Canvas
         };
 
         var topBar = new Panel
         {
             Dock = DockStyle.Top,
             Height = 44,
-            Padding = new Padding(0, 0, 0, 8)
+            BackColor = AppTheme.Canvas,
+            Padding = new Padding(0, 0, 0, AppTheme.SpaceSm)
         };
 
         var btnRecheck = new Button
         {
-            Text = "🔄 Cek Ulang Semua Requirement",
+            Text = "Cek Ulang Semua Requirement",
             Dock = DockStyle.Left,
-            Width = 240,
+            Width = 224,
             Height = 34,
-            BackColor = Color.FromArgb(241, 245, 249),
-            ForeColor = Color.FromArgb(30, 41, 59),
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Bold),
-            Cursor = Cursors.Hand
+            AccessibleName = "Cek ulang semua requirement sistem"
         };
-        btnRecheck.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
-
+        AppTheme.StyleSecondaryButton(btnRecheck);
         topBar.Controls.Add(btnRecheck);
 
         requirementPanel = new RequirementListPanel(_apiClient)
