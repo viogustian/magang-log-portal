@@ -13,14 +13,39 @@ function mockSetupStatus(payload: {
   config_path?: string;
   has_wizard_progress?: boolean;
 }) {
-  return vi.fn().mockResolvedValue({
-    ok: true,
-    status: 200,
-    json: async () => ({
-      configured: payload.configured,
-      config_path: payload.config_path ?? "C:\\magang-log\\config\\config.yaml",
-      has_wizard_progress: payload.has_wizard_progress ?? false,
-    }),
+  return vi.fn(async (input: RequestInfo | URL) => {
+    const url = typeof input === "string" ? input : input.toString();
+    if (url.startsWith("/api/setup/status")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          configured: payload.configured,
+          config_path: payload.config_path ?? "C:\\magang-log\\config\\config.yaml",
+          has_wizard_progress: payload.has_wizard_progress ?? false,
+        }),
+      };
+    }
+    if (url.startsWith("/api/status/today")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          target_date: "2026-12-31",
+          status: "DRAFTED",
+          is_workday: true,
+          is_holiday: false,
+          holiday_name: null,
+          has_submitted_entry: false,
+          needs_user_action: true,
+        }),
+      };
+    }
+    return {
+      ok: false,
+      status: 404,
+      json: async () => ({ detail: "No active entry" }),
+    };
   });
 }
 
@@ -41,7 +66,7 @@ describe("LocalDashboard navigation shell, theme toggle, first-run gate, and Abo
 
     render(<App />);
 
-    expect(await screen.findByRole("heading", { level: 1, name: "Hari Ini" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: /31 Desember 2026/i })).toBeInTheDocument();
     expect(screen.getByRole("complementary", { name: "Navigasi aplikasi" })).toBeInTheDocument();
     expect(screen.getByRole("main")).toBeInTheDocument();
 
@@ -84,14 +109,39 @@ describe("LocalDashboard navigation shell, theme toggle, first-run gate, and Abo
     const fetchMock = vi
       .fn()
       .mockRejectedValueOnce(new Error("Jaringan lokal terputus."))
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          configured: true,
-          config_path: "C:\\magang-log\\config\\config.yaml",
-          has_wizard_progress: false,
-        }),
+      .mockImplementation(async (input: RequestInfo | URL) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url.startsWith("/api/setup/status")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              configured: true,
+              config_path: "C:\\magang-log\\config\\config.yaml",
+              has_wizard_progress: false,
+            }),
+          };
+        }
+        if (url.startsWith("/api/status/today")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              target_date: "2026-12-31",
+              status: "DRAFTED",
+              is_workday: true,
+              is_holiday: false,
+              holiday_name: null,
+              has_submitted_entry: false,
+              needs_user_action: true,
+            }),
+          };
+        }
+        return {
+          ok: false,
+          status: 404,
+          json: async () => ({ detail: "No active entry" }),
+        };
       });
     vi.stubGlobal("fetch", fetchMock);
 
@@ -100,8 +150,7 @@ describe("LocalDashboard navigation shell, theme toggle, first-run gate, and Abo
     expect(await screen.findByRole("alert")).toHaveTextContent("Jaringan lokal terputus.");
     await user.click(screen.getByRole("button", { name: "Coba Lagi" }));
 
-    expect(await screen.findByRole("heading", { level: 1, name: "Hari Ini" })).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(await screen.findByRole("heading", { level: 1, name: /31 Desember 2026/i })).toBeInTheDocument();
   });
 
   it("switches cleanly between Hari Ini, Kalender Monev, and Pengaturan", async () => {
@@ -109,7 +158,7 @@ describe("LocalDashboard navigation shell, theme toggle, first-run gate, and Abo
     vi.stubGlobal("fetch", mockSetupStatus({ configured: true }));
 
     render(<App />);
-    await screen.findByRole("heading", { level: 1, name: "Hari Ini" });
+    await screen.findByRole("heading", { level: 1, name: /31 Desember 2026/i });
 
     const nav = screen.getByRole("navigation", { name: "Navigasi utama" });
     await user.click(within(nav).getByRole("button", { name: "Kalender Monev" }));
@@ -132,7 +181,7 @@ describe("LocalDashboard navigation shell, theme toggle, first-run gate, and Abo
     vi.stubGlobal("fetch", mockSetupStatus({ configured: true }));
 
     render(<App />);
-    await screen.findByRole("heading", { level: 1, name: "Hari Ini" });
+    await screen.findByRole("heading", { level: 1, name: /31 Desember 2026/i });
 
     const toggleToDark = screen.getByRole("button", { name: "Aktifkan tema gelap" });
     expect(toggleToDark).toHaveAttribute("aria-pressed", "false");
@@ -154,7 +203,7 @@ describe("LocalDashboard navigation shell, theme toggle, first-run gate, and Abo
     vi.stubGlobal("fetch", mockSetupStatus({ configured: true }));
 
     render(<App />);
-    await screen.findByRole("heading", { level: 1, name: "Hari Ini" });
+    await screen.findByRole("heading", { level: 1, name: /31 Desember 2026/i });
 
     const openBtn = screen.getByRole("button", { name: "Buka menu navigasi" });
     expect(openBtn).toHaveAttribute("aria-expanded", "false");
@@ -177,7 +226,7 @@ describe("LocalDashboard navigation shell, theme toggle, first-run gate, and Abo
     vi.stubGlobal("fetch", mockSetupStatus({ configured: true }));
 
     render(<App />);
-    await screen.findByRole("heading", { level: 1, name: "Hari Ini" });
+    await screen.findByRole("heading", { level: 1, name: /31 Desember 2026/i });
 
     await user.click(screen.getByRole("button", { name: "Tentang" }));
 

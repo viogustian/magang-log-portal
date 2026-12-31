@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { DashboardShell, type WorkspaceRoute } from "./components/DashboardShell";
+import { HariIniView } from "./components/HariIniView";
 import { AlertIcon, MoonIcon, SunIcon } from "./components/Icons";
 import { SetupWizardView } from "./components/SetupWizardView";
 import { fetchSetupStatus, type SetupStatus } from "./lib/api";
@@ -183,12 +184,7 @@ export function App() {
       theme={theme}
       onToggleTheme={handleToggleTheme}
     >
-      {activeRoute === "today" && (
-        <WorkspacePlaceholder
-          title="Hari Ini"
-          description="Tinjau draf logbook harian dan linimasa bukti aktivitas Anda sebelum dikirim ke portal Monev."
-        />
-      )}
+      {activeRoute === "today" && <HariIniView />}
       {activeRoute === "calendar" && (
         <WorkspacePlaceholder
           title="Kalender Monev"
