@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Text.Json.Serialization;
+using MagangLog.Desktop.Theme;
 
 namespace MagangLog.Desktop.Models;
 
@@ -49,22 +50,24 @@ public class CalendarDayCellModel
 /// </summary>
 public static class CalendarColorMapper
 {
-    public static Color GetStatusColor(string? status)
+    public static StatusColorPair GetStatusPalette(string? status)
     {
         if (string.IsNullOrWhiteSpace(status))
         {
-            return Color.White;
+            return new StatusColorPair(AppTheme.Surface, AppTheme.InkPrimary);
         }
 
-        return status.ToUpperInvariant() switch
+        return status.Trim().ToUpperInvariant() switch
         {
-            "TERKIRIM" or "BERHASIL" => Color.LightGreen,
-            "PENDING" or "KOSONG" => Color.LightGoldenrodYellow,
-            "LIBUR" => Color.LightGray,
-            "TERKUNCI" => Color.LightCoral,
-            _ => Color.White
+            "TERKIRIM" or "BERHASIL" => AppTheme.Success,
+            "PENDING" or "KOSONG" => AppTheme.Warning,
+            "LIBUR" => AppTheme.Neutral,
+            "TERKUNCI" => AppTheme.Danger,
+            _ => new StatusColorPair(AppTheme.Surface, AppTheme.InkPrimary)
         };
     }
+
+    public static Color GetStatusColor(string? status) => GetStatusPalette(status).Background;
 }
 
 /// <summary>

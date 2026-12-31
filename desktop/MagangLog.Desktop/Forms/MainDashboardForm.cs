@@ -274,6 +274,7 @@ public class MainDashboardForm : Form
         if (showInitialLoading)
         {
             StatusBanner.SetLoading(true);
+            EvidencePanel.SetLoading();
         }
         try
         {
@@ -291,13 +292,14 @@ public class MainDashboardForm : Form
             if (status == null)
             {
                 StatusBanner.UpdateOffline();
+                EvidencePanel.SetError();
             }
             else
             {
                 StatusBanner.UpdateStatus(status);
+                EvidencePanel.SetEvidenceItems(evidence);
             }
 
-            EvidencePanel.SetEvidenceItems(evidence);
             DraftEditor.LoadEntry(entry);
             FallbackNote.SetTargetDate(status?.TargetDate);
 
@@ -307,7 +309,7 @@ public class MainDashboardForm : Form
         catch (Exception)
         {
             StatusBanner.UpdateOffline();
-            EvidencePanel.SetEvidenceItems(null);
+            EvidencePanel.SetError();
             DraftEditor.LoadEntry(null);
             SetDashboardMode(DashboardMode.DraftEditor);
         }

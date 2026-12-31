@@ -1,11 +1,23 @@
 using System.Drawing;
 using MagangLog.Desktop.Models;
+using MagangLog.Desktop.Theme;
 
 namespace MagangLog.Desktop.Controls;
 
 /// <summary>
+/// Explicit display state for data-bound dashboard panels.
+/// </summary>
+public enum PanelLoadState
+{
+    Loading,
+    Loaded,
+    Empty,
+    Error
+}
+
+/// <summary>
 /// Right-hand timeline feed displaying today's immutable evidence records.
-/// Features a DataGridView, instant client-side source filtering, and strength-based cell highlighting.
+/// Distinguishes Loading, Empty, Loaded, and Error states using AppTheme semantic tokens.
 /// </summary>
 public class EvidencePanel : Panel
 {
@@ -14,28 +26,31 @@ public class EvidencePanel : Panel
     public ComboBox FilterSourceComboBox { get; }
     public DataGridView EvidenceGrid { get; }
     public Label EmptyPlaceholderLabel { get; }
+    public Label LoadingPlaceholderLabel { get; }
+    public Label ErrorPlaceholderLabel { get; }
+    public PanelLoadState CurrentState { get; private set; } = PanelLoadState.Empty;
 
     public IReadOnlyList<EvidenceItem> AllItems => _allItems.AsReadOnly();
 
     public EvidencePanel()
     {
         Dock = DockStyle.Fill;
-        BackColor = Color.White;
-        Padding = new Padding(16, 12, 16, 12);
+        BackColor = AppTheme.Surface;
+        Padding = new Padding(AppTheme.SpaceLg, AppTheme.SpaceMd, AppTheme.SpaceLg, AppTheme.SpaceMd);
 
         // 1. Header & Filter Bar
         var topPanel = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 44,
+            Height = 42,
             BackColor = Color.Transparent
         };
 
         var lblTitle = new Label
         {
-            Text = "Bukti Hari Ini (Evidence Feed)",
-            Font = new Font(Font.FontFamily, 10.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(15, 23, 42),
+            Text = "Bukti Aktivitas Hari Ini",
+            Font = AppTheme.SectionHeading,
+            ForeColor = AppTheme.InkPrimary,
             Dock = DockStyle.Left,
             AutoSize = true,
             TextAlign = ContentAlignment.MiddleLeft,
@@ -56,20 +71,29 @@ public class EvidencePanel : Panel
         {
             DropDownStyle = ComboBoxStyle.DropDownList,
             Width = 110,
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Regular),
-            Cursor = Cursors.Hand
+            Font = AppTheme.BodyCompact,
+            ForeColor = AppTheme.InkPrimary,
+            BackColor = AppTheme.Surface,
+            Cursor = Cursors.Hand,
+            AccessibleName = "Filter sumber bukti"
         };
-        FilterSourceComboBox.Items.AddRange(new object[] { "Semua", "Git", "App", "Browser", "Notes" });
+        FilterSourceComboBox.Items.AddRange(new object[] { "Semua", "Git", "App", "Browser", "Catatan" });
         FilterSourceComboBox.SelectedIndex = 0;
-        FilterSourceComboBox.SelectedIndexChanged += (_, _) => ApplyFilter();
+        FilterSourceComboBox.SelectedIndexChanged += (_, _) =>
+        {
+            if (CurrentState == PanelLoadState.Loaded || CurrentState == PanelLoadState.Empty)
+            {
+                ApplyFilter();
+            }
+        };
 
         var lblFilter = new Label
         {
             Text = "Filter:",
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(71, 85, 105),
+            Font = AppTheme.BodyCompact,
+            ForeColor = AppTheme.InkSecondary,
             AutoSize = true,
-            Margin = new Padding(0, 6, 4, 0)
+            Margin = new Padding(0, 6, AppTheme.SpaceXs, 0)
         };
 
         filterFlow.Controls.Add(FilterSourceComboBox);
@@ -89,24 +113,38 @@ public class EvidencePanel : Panel
             SelectionMode = DataGridViewSelectionMode.FullRowSelect,
             MultiSelect = false,
             RowHeadersVisible = false,
-            BackgroundColor = Color.White,
+            BackgroundColor = AppTheme.Surface,
             BorderStyle = BorderStyle.None,
             CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal,
-            GridColor = Color.FromArgb(241, 245, 249),
+            GridColor = AppTheme.Border,
             EnableHeadersVisualStyles = false,
             AutoGenerateColumns = false
         };
 
-        EvidenceGrid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(248, 250, 252);
-        EvidenceGrid.ColumnHeadersDefaultCellStyle.ForeColor = Color.FromArgb(71, 85, 105);
-        EvidenceGrid.ColumnHeadersDefaultCellStyle.Font = new Font(Font.FontFamily, 9f, FontStyle.Bold);
+        EvidenceGrid.DefaultCellStyle = new DataGridViewCellStyle
+        {
+            BackColor = AppTheme.Surface,
+            ForeColor = AppTheme.InkPrimary,
+            Font = AppTheme.BodyCompact,
+            SelectionBackColor = AppTheme.NavySoftBg,
+            SelectionForeColor = AppTheme.InkPrimary
+        };
+
+        EvidenceGrid.ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle
+        {
+            BackColor = AppTheme.SurfaceSubtle,
+            ForeColor = AppTheme.InkSecondary,
+            Font = AppTheme.CaptionBold,
+            SelectionBackColor = AppTheme.SurfaceSubtle,
+            SelectionForeColor = AppTheme.InkSecondary
+        };
         EvidenceGrid.ColumnHeadersHeight = 32;
 
         var colTime = new DataGridViewTextBoxColumn
         {
             HeaderText = "Waktu",
             Name = "colTime",
-            Width = 65,
+            Width = 60,
             ReadOnly = true,
             DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleCenter }
         };
@@ -114,7 +152,7 @@ public class EvidencePanel : Panel
         {
             HeaderText = "Sumber",
             Name = "colSource",
-            Width = 95,
+            Width = 76,
             ReadOnly = true
         };
         var colTitle = new DataGridViewTextBoxColumn
@@ -128,7 +166,7 @@ public class EvidencePanel : Panel
         {
             HeaderText = "Kekuatan",
             Name = "colStrength",
-            Width = 80,
+            Width = 82,
             ReadOnly = true,
             DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleCenter }
         };
@@ -138,7 +176,7 @@ public class EvidencePanel : Panel
         EvidenceGrid.Columns.Add(colTitle);
         EvidenceGrid.Columns.Add(colStrength);
 
-        EvidenceGrid.CellFormatting += (s, e) =>
+        EvidenceGrid.CellFormatting += (_, e) =>
         {
             if (e.RowIndex >= 0 && e.ColumnIndex == 3 && e.CellStyle != null)
             {
@@ -146,28 +184,80 @@ public class EvidencePanel : Panel
             }
         };
 
-        // 3. Empty Placeholder Label
-        EmptyPlaceholderLabel = new Label
-        {
-            Text = "Belum ada aktivitas terekam hari ini",
-            Font = new Font(Font.FontFamily, 9.5f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(100, 116, 139),
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleCenter,
-            Visible = true
-        };
+        // 3. Explicit Loading, Empty, and Error State Labels
+        EmptyPlaceholderLabel = CreateStateLabel(
+            "Belum ada aktivitas terekam hari ini.",
+            AppTheme.InkMuted,
+            AppTheme.Surface);
 
-        // Controls container
+        LoadingPlaceholderLabel = CreateStateLabel(
+            "Memuat bukti aktivitas hari ini...",
+            AppTheme.Info.Ink,
+            AppTheme.Info.Background);
+
+        ErrorPlaceholderLabel = CreateStateLabel(
+            "Gagal memuat bukti aktivitas. Pastikan server backend aktif.",
+            AppTheme.Danger.Ink,
+            AppTheme.Danger.Background);
+
         var contentPanel = new Panel
         {
             Dock = DockStyle.Fill,
             BackColor = Color.Transparent
         };
+        contentPanel.Controls.Add(ErrorPlaceholderLabel);
+        contentPanel.Controls.Add(LoadingPlaceholderLabel);
         contentPanel.Controls.Add(EmptyPlaceholderLabel);
         contentPanel.Controls.Add(EvidenceGrid);
 
         Controls.Add(contentPanel);
         Controls.Add(topPanel);
+
+        SetState(PanelLoadState.Empty);
+    }
+
+    private static Label CreateStateLabel(string text, Color foreColor, Color backColor)
+    {
+        return new Label
+        {
+            Text = text,
+            Font = AppTheme.Body,
+            ForeColor = foreColor,
+            BackColor = backColor,
+            Dock = DockStyle.Fill,
+            Padding = new Padding(AppTheme.SpaceLg),
+            TextAlign = ContentAlignment.MiddleCenter,
+            Visible = false
+        };
+    }
+
+    private void SetState(PanelLoadState state)
+    {
+        CurrentState = state;
+        EvidenceGrid.Visible = state == PanelLoadState.Loaded;
+        EmptyPlaceholderLabel.Visible = state == PanelLoadState.Empty;
+        LoadingPlaceholderLabel.Visible = state == PanelLoadState.Loading;
+        ErrorPlaceholderLabel.Visible = state == PanelLoadState.Error;
+        FilterSourceComboBox.Enabled = state == PanelLoadState.Loaded || state == PanelLoadState.Empty;
+    }
+
+    /// <summary>
+    /// Displays the explicit loading indicator while evidence is being fetched.
+    /// </summary>
+    public void SetLoading()
+    {
+        SetState(PanelLoadState.Loading);
+    }
+
+    /// <summary>
+    /// Displays the explicit error state when fetching evidence fails.
+    /// </summary>
+    public void SetError(string? message = null)
+    {
+        ErrorPlaceholderLabel.Text = !string.IsNullOrWhiteSpace(message)
+            ? message
+            : "Gagal memuat bukti aktivitas. Pastikan server backend aktif.";
+        SetState(PanelLoadState.Error);
     }
 
     /// <summary>
@@ -200,32 +290,25 @@ public class EvidencePanel : Panel
                 EvidenceHelper.FormatTime(item.Timestamp),
                 EvidenceHelper.GetSourceBadge(item.Source),
                 item.Title,
-                item.Strength
+                EvidenceHelper.GetStrengthLabel(item.Strength)
             );
             EvidenceGrid.Rows[rowIndex].Tag = item;
         }
 
-        var hasRows = EvidenceGrid.Rows.Count > 0;
-        EvidenceGrid.Visible = hasRows;
-        EmptyPlaceholderLabel.Visible = !hasRows;
+        SetState(EvidenceGrid.Rows.Count > 0 ? PanelLoadState.Loaded : PanelLoadState.Empty);
     }
 
     /// <summary>
-    /// Format strength cell background and text styling.
+    /// Format strength cell background and text styling using WCAG AA AppTheme pairs.
     /// </summary>
     public void TriggerCellFormatting(int row, int col, object? value, DataGridViewCellStyle cellStyle)
     {
-        var strengthStr = value?.ToString();
-        var color = EvidenceHelper.GetStrengthColor(strengthStr);
-        cellStyle.BackColor = color;
-
-        if (string.Equals(strengthStr, "strong", StringComparison.OrdinalIgnoreCase))
-        {
-            cellStyle.ForeColor = Color.FromArgb(20, 83, 45);
-        }
-        else
-        {
-            cellStyle.ForeColor = Color.FromArgb(113, 63, 18);
-        }
+        var raw = value?.ToString();
+        bool isStrong = string.Equals(raw, "strong", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(raw, "Kuat", StringComparison.OrdinalIgnoreCase);
+        var palette = EvidenceHelper.GetStrengthPalette(isStrong ? "strong" : "weak");
+        cellStyle.BackColor = palette.Background;
+        cellStyle.ForeColor = palette.Ink;
+        cellStyle.Font = AppTheme.CaptionBold;
     }
 }

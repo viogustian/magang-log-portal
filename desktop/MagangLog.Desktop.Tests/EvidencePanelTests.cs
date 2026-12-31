@@ -1,6 +1,6 @@
-using System.Drawing;
 using MagangLog.Desktop.Controls;
 using MagangLog.Desktop.Models;
+using MagangLog.Desktop.Theme;
 using Xunit;
 
 namespace MagangLog.Desktop.Tests;
@@ -44,7 +44,7 @@ public class EvidencePanelTests
             Assert.Contains("Git", panel.FilterSourceComboBox.Items.Cast<string>());
             Assert.Contains("App", panel.FilterSourceComboBox.Items.Cast<string>());
             Assert.Contains("Browser", panel.FilterSourceComboBox.Items.Cast<string>());
-            Assert.Contains("Notes", panel.FilterSourceComboBox.Items.Cast<string>());
+            Assert.Contains("Catatan", panel.FilterSourceComboBox.Items.Cast<string>());
             Assert.Equal("Semua", panel.FilterSourceComboBox.SelectedItem);
 
             Assert.NotNull(panel.EvidenceGrid);
@@ -58,14 +58,15 @@ public class EvidencePanelTests
             Assert.Equal("Judul", panel.EvidenceGrid.Columns[2].HeaderText);
             Assert.Equal("Kekuatan", panel.EvidenceGrid.Columns[3].HeaderText);
 
-            Assert.NotNull(panel.EmptyPlaceholderLabel);
+            Assert.Equal(PanelLoadState.Empty, panel.CurrentState);
             Assert.True(panel.EmptyPlaceholderLabel.Visible);
-            Assert.Equal("Belum ada aktivitas terekam hari ini", panel.EmptyPlaceholderLabel.Text);
+            Assert.False(panel.LoadingPlaceholderLabel.Visible);
+            Assert.False(panel.ErrorPlaceholderLabel.Visible);
         });
     }
 
     [Fact]
-    public void TestSetEvidenceItemsPopulatesGridRows()
+    public void TestSetEvidenceItemsPopulatesGridRowsWithoutEmojis()
     {
         RunSta(() =>
         {
@@ -96,14 +97,19 @@ public class EvidencePanelTests
 
             panel.SetEvidenceItems(items);
 
+            Assert.Equal(PanelLoadState.Loaded, panel.CurrentState);
             Assert.False(panel.EmptyPlaceholderLabel.Visible);
             Assert.Equal(2, panel.EvidenceGrid.Rows.Count);
 
             var row0 = panel.EvidenceGrid.Rows[0];
             Assert.Matches(@"^\d{2}:\d{2}$", row0.Cells[0].Value?.ToString() ?? "");
-            Assert.Equal("📦 Git", row0.Cells[1].Value);
+            Assert.Equal("Git", row0.Cells[1].Value);
             Assert.Equal("feat: add login screen", row0.Cells[2].Value);
-            Assert.Equal("strong", row0.Cells[3].Value);
+            Assert.Equal("Kuat", row0.Cells[3].Value);
+
+            var row1 = panel.EvidenceGrid.Rows[1];
+            Assert.Equal("App", row1.Cells[1].Value);
+            Assert.Equal("Tambahan", row1.Cells[3].Value);
         });
     }
 
@@ -124,24 +130,50 @@ public class EvidencePanelTests
             panel.SetEvidenceItems(items);
             Assert.Equal(4, panel.EvidenceGrid.Rows.Count);
 
-            // Filter to Git
             panel.FilterSourceComboBox.SelectedItem = "Git";
             Assert.Single(panel.EvidenceGrid.Rows);
             Assert.Equal("Git Commit 1", panel.EvidenceGrid.Rows[0].Cells[2].Value);
 
-            // Filter to App
             panel.FilterSourceComboBox.SelectedItem = "App";
             Assert.Single(panel.EvidenceGrid.Rows);
             Assert.Equal("Figma Design", panel.EvidenceGrid.Rows[0].Cells[2].Value);
 
-            // Filter to Notes
-            panel.FilterSourceComboBox.SelectedItem = "Notes";
+            panel.FilterSourceComboBox.SelectedItem = "Catatan";
             Assert.Single(panel.EvidenceGrid.Rows);
             Assert.Equal("Standup note", panel.EvidenceGrid.Rows[0].Cells[2].Value);
 
-            // Filter back to Semua
             panel.FilterSourceComboBox.SelectedItem = "Semua";
             Assert.Equal(4, panel.EvidenceGrid.Rows.Count);
+        });
+    }
+
+    [Fact]
+    public void TestLoadingEmptyAndErrorStatesAreExplicit()
+    {
+        RunSta(() =>
+        {
+            using var panel = new EvidencePanel();
+
+            panel.SetLoading();
+            Assert.Equal(PanelLoadState.Loading, panel.CurrentState);
+            Assert.True(panel.LoadingPlaceholderLabel.Visible);
+            Assert.False(panel.EmptyPlaceholderLabel.Visible);
+            Assert.False(panel.ErrorPlaceholderLabel.Visible);
+            Assert.False(panel.EvidenceGrid.Visible);
+
+            panel.SetError("Koneksi backend terputus.");
+            Assert.Equal(PanelLoadState.Error, panel.CurrentState);
+            Assert.True(panel.ErrorPlaceholderLabel.Visible);
+            Assert.Equal("Koneksi backend terputus.", panel.ErrorPlaceholderLabel.Text);
+            Assert.False(panel.LoadingPlaceholderLabel.Visible);
+            Assert.False(panel.EmptyPlaceholderLabel.Visible);
+            Assert.False(panel.EvidenceGrid.Visible);
+
+            panel.SetEvidenceItems(new List<EvidenceItem>());
+            Assert.Equal(PanelLoadState.Empty, panel.CurrentState);
+            Assert.True(panel.EmptyPlaceholderLabel.Visible);
+            Assert.False(panel.ErrorPlaceholderLabel.Visible);
+            Assert.False(panel.LoadingPlaceholderLabel.Visible);
         });
     }
 
@@ -166,26 +198,21 @@ public class EvidencePanelTests
     }
 
     [Fact]
-    public void TestCellFormattingAppliesColorsForStrength()
+    public void TestCellFormattingAppliesAppThemeColorsForStrength()
     {
         RunSta(() =>
         {
             using var panel = new EvidencePanel();
-            var items = new List<EvidenceItem>
-            {
-                new() { Id = "1", Source = "git", Title = "Git Commit 1", Strength = "strong" },
-                new() { Id = "2", Source = "app", Title = "Figma Design", Strength = "weak" }
-            };
-
-            panel.SetEvidenceItems(items);
 
             var cellStyle0 = new DataGridViewCellStyle();
-            panel.TriggerCellFormatting(row: 0, col: 3, value: "strong", cellStyle: cellStyle0);
-            Assert.Equal(Color.FromArgb(200, 230, 200), cellStyle0.BackColor);
+            panel.TriggerCellFormatting(row: 0, col: 3, value: "Kuat", cellStyle: cellStyle0);
+            Assert.Equal(AppTheme.Success.Background, cellStyle0.BackColor);
+            Assert.Equal(AppTheme.Success.Ink, cellStyle0.ForeColor);
 
             var cellStyle1 = new DataGridViewCellStyle();
-            panel.TriggerCellFormatting(row: 1, col: 3, value: "weak", cellStyle: cellStyle1);
-            Assert.Equal(Color.FromArgb(255, 245, 200), cellStyle1.BackColor);
+            panel.TriggerCellFormatting(row: 1, col: 3, value: "Tambahan", cellStyle: cellStyle1);
+            Assert.Equal(AppTheme.Warning.Background, cellStyle1.BackColor);
+            Assert.Equal(AppTheme.Warning.Ink, cellStyle1.ForeColor);
         });
     }
 }

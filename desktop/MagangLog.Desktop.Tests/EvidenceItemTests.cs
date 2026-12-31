@@ -1,6 +1,6 @@
-using System.Drawing;
 using System.Text.Json;
 using MagangLog.Desktop.Models;
+using MagangLog.Desktop.Theme;
 using Xunit;
 
 namespace MagangLog.Desktop.Tests;
@@ -57,17 +57,20 @@ public class EvidenceItemTests
     }
 
     [Theory]
-    [InlineData("git", "📦 Git")]
-    [InlineData("GIT", "📦 Git")]
-    [InlineData("app", "💻 App")]
-    [InlineData("browser", "🌐 Browser")]
-    [InlineData("notes", "📝 Notes")]
-    [InlineData("note", "📝 Notes")]
-    [InlineData("other", "📌 Other")]
-    public void TestGetSourceBadge(string source, string expectedBadge)
+    [InlineData("git", "Git")]
+    [InlineData("GIT", "Git")]
+    [InlineData("app", "App")]
+    [InlineData("browser", "Browser")]
+    [InlineData("notes", "Catatan")]
+    [InlineData("note", "Catatan")]
+    [InlineData("catatan", "Catatan")]
+    [InlineData("other", "Other")]
+    [InlineData("", "-")]
+    public void TestGetSourceBadge_UsesCleanTextWithoutEmojis(string source, string expectedBadge)
     {
         var badge = EvidenceHelper.GetSourceBadge(source);
         Assert.Equal(expectedBadge, badge);
+        Assert.DoesNotContain(badge, c => c > 127);
     }
 
     [Fact]
@@ -94,16 +97,18 @@ public class EvidenceItemTests
         Assert.Single(EvidenceHelper.FilterItems(items, "Git"));
         Assert.Single(EvidenceHelper.FilterItems(items, "App"));
         Assert.Single(EvidenceHelper.FilterItems(items, "Browser"));
+        Assert.Equal(2, EvidenceHelper.FilterItems(items, "Catatan").Count);
         Assert.Equal(2, EvidenceHelper.FilterItems(items, "Notes").Count);
     }
 
     [Fact]
-    public void TestStrengthColorMapping()
+    public void TestStrengthLabelAndAppThemeColorMapping()
     {
-        var strongColor = EvidenceHelper.GetStrengthColor("strong");
-        var weakColor = EvidenceHelper.GetStrengthColor("weak");
-
-        Assert.Equal(Color.FromArgb(200, 230, 200), strongColor);
-        Assert.Equal(Color.FromArgb(255, 245, 200), weakColor);
+        Assert.Equal("Kuat", EvidenceHelper.GetStrengthLabel("strong"));
+        Assert.Equal("Tambahan", EvidenceHelper.GetStrengthLabel("weak"));
+        Assert.Equal(AppTheme.Success.Background, EvidenceHelper.GetStrengthColor("strong"));
+        Assert.Equal(AppTheme.Warning.Background, EvidenceHelper.GetStrengthColor("weak"));
+        Assert.Equal(AppTheme.Success.Ink, EvidenceHelper.GetStrengthPalette("strong").Ink);
+        Assert.Equal(AppTheme.Warning.Ink, EvidenceHelper.GetStrengthPalette("weak").Ink);
     }
 }

@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Globalization;
 using System.Text.Json.Serialization;
+using MagangLog.Desktop.Theme;
 
 namespace MagangLog.Desktop.Models;
 
@@ -45,25 +46,39 @@ public class EvidenceFeedResponse
 /// </summary>
 public static class EvidenceHelper
 {
-    public static readonly Color StrongColor = Color.FromArgb(200, 230, 200);
-    public static readonly Color WeakColor = Color.FromArgb(255, 245, 200);
+    public static readonly Color StrongColor = AppTheme.Success.Background;
+    public static readonly Color WeakColor = AppTheme.Warning.Background;
 
     public static string GetSourceBadge(string? source)
     {
         if (string.IsNullOrWhiteSpace(source))
         {
-            return "📌 -";
+            return "-";
         }
 
         var normalized = source.Trim().ToLowerInvariant();
         return normalized switch
         {
-            "git" => "📦 Git",
-            "app" => "💻 App",
-            "browser" => "🌐 Browser",
-            "notes" or "note" => "📝 Notes",
-            _ => $"📌 {CultureInfo.InvariantCulture.TextInfo.ToTitleCase(normalized)}"
+            "git" => "Git",
+            "app" => "App",
+            "browser" => "Browser",
+            "notes" or "note" or "catatan" => "Catatan",
+            _ => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(normalized)
         };
+    }
+
+    public static string GetStrengthLabel(string? strength)
+    {
+        return string.Equals(strength, "strong", StringComparison.OrdinalIgnoreCase)
+            ? "Kuat"
+            : "Tambahan";
+    }
+
+    public static StatusColorPair GetStrengthPalette(string? strength)
+    {
+        return string.Equals(strength, "strong", StringComparison.OrdinalIgnoreCase)
+            ? AppTheme.Success
+            : AppTheme.Warning;
     }
 
     public static string FormatTime(string? isoTimestamp)
@@ -108,7 +123,7 @@ public static class EvidenceHelper
                 "git" => src == "git",
                 "app" => src == "app",
                 "browser" => src == "browser",
-                "notes" => src is "notes" or "note",
+                "notes" or "catatan" => src is "notes" or "note" or "catatan",
                 _ => src == filter
             };
         }).ToList();
