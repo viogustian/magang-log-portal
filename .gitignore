@@ -60,7 +60,7 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
+/lib/
 lib64/
 parts/
 sdist/
@@ -237,3 +237,7 @@ TestResults/
 
 # Inno Setup Compiler Default Output
 Output/
+
+# Frontend dependencies & build
+node_modules/
+frontend/dist/
