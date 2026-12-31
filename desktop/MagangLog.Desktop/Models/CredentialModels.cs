@@ -107,3 +107,81 @@ public class GeminiModelsResponse
     public string Source { get; set; } = string.Empty;
 }
 
+/// <summary>
+/// Response payload for GET /api/setup/agy-status.
+/// </summary>
+public class AgyStatusResponse
+{
+    [JsonPropertyName("installed")]
+    public bool Installed { get; set; }
+
+    [JsonPropertyName("version")]
+    public string? Version { get; set; }
+
+    [JsonPropertyName("executable_path")]
+    public string? ExecutablePath { get; set; }
+
+    [JsonPropertyName("authenticated")]
+    public bool Authenticated { get; set; }
+
+    [JsonPropertyName("account")]
+    public string? Account { get; set; }
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = "not_installed";
+
+    [JsonPropertyName("message")]
+    public string Message { get; set; } = string.Empty;
+
+    [JsonPropertyName("install_command")]
+    public string InstallCommand { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// Individual model option returned by GET /api/setup/agy-models.
+/// </summary>
+public class AgyModelItem
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [JsonPropertyName("display_name")]
+    public string DisplayName { get; set; } = string.Empty;
+
+    [JsonPropertyName("is_recommended")]
+    public bool IsRecommended { get; set; }
+}
+
+/// <summary>
+/// Response payload for GET /api/setup/agy-models.
+/// </summary>
+public class AgyModelsResponse
+{
+    [JsonPropertyName("models")]
+    public List<AgyModelItem> Models { get; set; } = new();
+
+    [JsonPropertyName("active_model")]
+    public string ActiveModel { get; set; } = string.Empty;
+
+    [JsonPropertyName("source")]
+    public string Source { get; set; } = "fallback";
+}
+
+/// <summary>
+/// Response payload for POST /api/setup/agy-login.
+/// </summary>
+public class AgyLoginResponse
+{
+    [JsonPropertyName("success")]
+    public bool Success { get; set; }
+
+    [JsonPropertyName("authenticated")]
+    public bool Authenticated { get; set; }
+
+    [JsonPropertyName("account")]
+    public string? Account { get; set; }
+
+    [JsonPropertyName("message")]
+    public string Message { get; set; } = string.Empty;
+}
+
