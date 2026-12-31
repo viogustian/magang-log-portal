@@ -106,7 +106,7 @@ def test_evidence_drafter_wraps_evidence_in_xml_bukti_tags() -> None:
         evidence_refs={"aktivitas": ["e1", "e2"], "pembelajaran": ["e2"]},
         needs_input=["kendala", "pembelajaran"],
         prompt_version="v1",
-        model="gemini-2.5-flash",
+        model="agy-default",
     )
 
     fake_client = FakeModelClient(response=expected_draft)

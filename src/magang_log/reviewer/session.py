@@ -354,7 +354,7 @@ class ReviewSession:
                 draft_json=draft_json_str,
                 approved_json=approved_json_str,
                 prompt_version=getattr(original_draft, "prompt_version", "v1"),
-                model=getattr(original_draft, "model", "gemini-2.5-flash"),
+                model=getattr(original_draft, "model", "agy-default"),
                 edit_ratio=entry.edit_ratio,
                 content_hash=entry.content_hash,
                 portal_status=Status.PERLU_REVIEW.value,
@@ -435,7 +435,7 @@ class ReviewSession:
                         work_date=target_date,
                         draft_json=res.draft.model_dump_json(),
                         prompt_version=getattr(res.draft, "prompt_version", "v1"),
-                        model=getattr(res.draft, "model", "gemini-3.5-flash"),
+                        model=getattr(res.draft, "model", "agy-default"),
                         content_hash=draft_hash,
                     )
                 )

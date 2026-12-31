@@ -24,7 +24,7 @@ class EvidenceDrafter:
         self,
         model_client: ModelClient,
         prompt_version: str = "v1",
-        model_name: str = "gemini-2.5-flash",
+        model_name: str = "agy-default",
         prompts_dir: Path | None = None,
     ) -> None:
         self.model_client = model_client

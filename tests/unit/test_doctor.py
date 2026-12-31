@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import json
-import os
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from magang_log.doctor import (
-    AiApiCheck,
+    AgyCliCheck,
     CanaryPortalHealthCheck,
     CheckResult,
     CheckStatus,
@@ -34,7 +33,7 @@ def test_health_check_protocol_conformance() -> None:
         SessionCheck(),
         SchedulerCheck(),
         GitRepositoriesCheck(),
-        AiApiCheck(),
+        AgyCliCheck(),
         CanaryPortalHealthCheck(),
     ]
     for c in checks:
@@ -206,21 +205,47 @@ def test_git_repositories_check(tmp_path: Path) -> None:
     assert res_bad.remediation
 
 
-def test_ai_api_check() -> None:
-    """Memverifikasi AiApiCheck mendeteksi atau melaporkan ketiadaan GEMINI_API_KEY."""
-    # Skenario variabel tidak ada
-    with patch.dict(os.environ, {}, clear=True):
-        res_missing = AiApiCheck(env_var="GEMINI_API_KEY").check()
-        assert res_missing.status == CheckStatus.FAIL
-        assert "tidak ditemukan" in res_missing.message
-        assert res_missing.remediation
+def test_agy_cli_check() -> None:
+    """Memverifikasi AgyCliCheck melaporkan not_installed, not_authenticated, dan ready."""
+    from magang_log.drafter.agy_cli import AGY_INSTALL_COMMAND, SubprocessResult
 
-    # Skenario variabel ada
-    with patch.dict(os.environ, {"GEMINI_API_KEY": "AIzaSySecretToken12345"}):
-        res_ok = AiApiCheck(env_var="GEMINI_API_KEY").check()
-        assert res_ok.status == CheckStatus.PASS
-        assert "terdeteksi" in res_ok.message
-        assert "AIzaSySecretToken12345" not in res_ok.message  # Nilai harus disamarkan (masked)
+    # Skenario 1: agy belum terpasang
+    res_missing = AgyCliCheck(env={}, which=lambda _name: None, is_windows=True).check()
+    assert res_missing.status == CheckStatus.FAIL
+    assert "belum terpasang" in res_missing.message
+    assert AGY_INSTALL_COMMAND in res_missing.remediation
+
+    # Skenario 2: terpasang tapi belum login
+    def runner_logged_out(args, *, cwd=None, timeout=None):
+        if args[1:] == ["--version"]:
+            return SubprocessResult(returncode=0, stdout="1.6.6\n", stderr="")
+        return SubprocessResult(returncode=1, stdout="", stderr="Not signed in.")
+
+    res_unauth = AgyCliCheck(
+        executable_path="C:\\agy\\bin\\agy.exe",
+        runner=runner_logged_out,
+    ).check()
+    assert res_unauth.status == CheckStatus.FAIL
+    assert "belum login" in res_unauth.message.lower()
+    assert "agy login" in res_unauth.remediation
+
+    # Skenario 3: terpasang dan sudah login
+    def runner_ready(args, *, cwd=None, timeout=None):
+        if args[1:] == ["--version"]:
+            return SubprocessResult(returncode=0, stdout="1.6.6\n", stderr="")
+        return SubprocessResult(
+            returncode=0,
+            stdout="Signed in as intern@example.com (Google OAuth).\n",
+            stderr="",
+        )
+
+    res_ok = AgyCliCheck(
+        executable_path="C:\\agy\\bin\\agy.exe",
+        runner=runner_ready,
+    ).check()
+    assert res_ok.status == CheckStatus.PASS
+    assert "1.6.6" in res_ok.message
+    assert "intern@example.com" in res_ok.message
 
 
 def test_doctor_report_aggregation_and_exit_codes() -> None:

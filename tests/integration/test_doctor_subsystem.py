@@ -5,15 +5,13 @@ from __future__ import annotations
 import argparse
 import io
 import json
-import os
 from contextlib import redirect_stdout
 from datetime import datetime, timezone
 from pathlib import Path
-from unittest.mock import patch
 
 from magang_log.cli import cmd_doctor
 from magang_log.doctor import (
-    AiApiCheck,
+    AgyCliCheck,
     CheckStatus,
     ConfigurationCheck,
     Doctor,
@@ -70,7 +68,18 @@ sources:
 
 def test_doctor_full_run_healthy_exit_code_zero(tmp_path: Path) -> None:
     """Memverifikasi bahwa lingkungan sehat mengembalikan exit code 0 dan status badges [PASS]."""
+    from magang_log.drafter.agy_cli import SubprocessResult
+
     env = _setup_healthy_environment(tmp_path)
+
+    def fake_agy_runner(args, *, cwd=None, timeout=None):
+        if args[1:] == ["--version"]:
+            return SubprocessResult(returncode=0, stdout="1.6.6\n", stderr="")
+        return SubprocessResult(
+            returncode=0,
+            stdout="Signed in as intern@example.com (Google OAuth).\n",
+            stderr="",
+        )
 
     checks = [
         PythonRuntimeCheck(),
@@ -78,12 +87,10 @@ def test_doctor_full_run_healthy_exit_code_zero(tmp_path: Path) -> None:
         StorageCheck(data_dir=env["data_dir"], db_path=env["db_path"]),
         SessionCheck(auth_state_path=env["auth_state"]),
         GitRepositoriesCheck(config_path=env["config"]),
-        AiApiCheck(),
+        AgyCliCheck(executable_path="C:\\agy\\bin\\agy.exe", runner=fake_agy_runner),
     ]
     doctor = Doctor(checks=checks)
-
-    with patch.dict(os.environ, {"GEMINI_API_KEY": "AIzaSyValidApiKeyTest12345"}):
-        report = doctor.run_checks()
+    report = doctor.run_checks()
 
     assert report.is_healthy is True
     assert report.exit_code == 0
@@ -120,6 +127,10 @@ def test_doctor_cli_simulated_faults_and_remediation_guidance(tmp_path: Path) ->
 
 def test_doctor_cli_json_output_mode(tmp_path: Path) -> None:
     """Memverifikasi opsi --json pada CLI menghasilkan payload JSON yang valid."""
+    from unittest.mock import patch
+
+    from magang_log.drafter.agy_cli import AgyCliStatus
+
     env = _setup_healthy_environment(tmp_path)
     args = argparse.Namespace(
         config=env["config"],
@@ -128,8 +139,21 @@ def test_doctor_cli_json_output_mode(tmp_path: Path) -> None:
         date=None,
     )
 
+    fake_status = AgyCliStatus(
+        installed=True,
+        version="1.6.6",
+        executable_path="C:\\agy\\bin\\agy.exe",
+        authenticated=True,
+        account="intern@example.com",
+        status="ready",
+        message="Antigravity CLI v1.6.6 siap digunakan sebagai intern@example.com.",
+    )
+
     buf = io.StringIO()
-    with redirect_stdout(buf), patch.dict(os.environ, {"GEMINI_API_KEY": "AIzaSyTestApiKey"}):
+    with (
+        redirect_stdout(buf),
+        patch("magang_log.drafter.agy_cli.inspect_agy_status", return_value=fake_status),
+    ):
         code = cmd_doctor(args)
 
     output = buf.getvalue()

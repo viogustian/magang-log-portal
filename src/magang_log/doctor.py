@@ -402,29 +402,81 @@ class GitRepositoriesCheck:
         )
 
 
-class AiApiCheck:
-    """Memverifikasi ketersediaan kunci API provider AI (GEMINI_API_KEY)."""
+class AgyCliCheck:
+    """Memverifikasi instalasi dan status autentikasi Antigravity CLI (`agy`)."""
 
-    def __init__(self, env_var: str = "GEMINI_API_KEY") -> None:
-        self.env_var = env_var
+    def __init__(
+        self,
+        *,
+        executable_path: str | None = None,
+        runner: Any | None = None,
+        env: dict[str, str] | None = None,
+        which: Any | None = None,
+        is_windows: bool | None = None,
+        timeout_seconds: float = 10.0,
+    ) -> None:
+        self.executable_path = executable_path
+        self.runner = runner
+        self.env = env
+        self.which = which
+        self.is_windows = is_windows
+        self.timeout_seconds = timeout_seconds
 
     def check(self) -> CheckResult:
-        key = os.environ.get(self.env_var, "").strip()
-        if not key:
+        from .drafter.agy_cli import AGY_INSTALL_COMMAND, inspect_agy_status
+
+        kwargs: dict[str, Any] = {
+            "executable_path": self.executable_path,
+            "runner": self.runner,
+            "env": self.env,
+            "is_windows": self.is_windows,
+            "timeout_seconds": self.timeout_seconds,
+        }
+        if self.which is not None:
+            kwargs["which"] = self.which
+        agy_status = inspect_agy_status(**kwargs)
+
+        details = {
+            "installed": agy_status.installed,
+            "version": agy_status.version,
+            "executable_path": agy_status.executable_path,
+            "authenticated": agy_status.authenticated,
+            "account": agy_status.account,
+            "status": agy_status.status,
+        }
+
+        if agy_status.status == "not_installed":
             return CheckResult(
-                name="Kunci API AI",
+                name="Antigravity CLI (agy)",
                 status=CheckStatus.FAIL,
-                message=f"Variabel lingkungan '{self.env_var}' tidak ditemukan atau kosong.",
-                remediation=f"Setel environment variable '{self.env_var}' dengan API key Google AI Studio yang valid.",
-                details={"env_var": self.env_var},
+                message=agy_status.message,
+                remediation=f"Pasang melalui PowerShell: {AGY_INSTALL_COMMAND}",
+                details=details,
             )
 
-        masked_key = f"{key[:4]}...{key[-4:]}" if len(key) >= 8 else "****"
+        if agy_status.status == "not_authenticated":
+            return CheckResult(
+                name="Antigravity CLI (agy)",
+                status=CheckStatus.FAIL,
+                message=agy_status.message,
+                remediation="Jalankan 'agy login' di terminal lalu periksa ulang dengan 'magang-log doctor'.",
+                details=details,
+            )
+
+        if agy_status.status == "ready":
+            return CheckResult(
+                name="Antigravity CLI (agy)",
+                status=CheckStatus.PASS,
+                message=agy_status.message,
+                details=details,
+            )
+
         return CheckResult(
-            name="Kunci API AI",
-            status=CheckStatus.PASS,
-            message=f"API key '{self.env_var}' terdeteksi ({masked_key}).",
-            details={"env_var": self.env_var, "masked": masked_key},
+            name="Antigravity CLI (agy)",
+            status=CheckStatus.FAIL,
+            message=agy_status.message,
+            remediation="Jalankan 'agy login' atau pasang ulang Antigravity CLI.",
+            details=details,
         )
 
 
@@ -578,7 +630,7 @@ def get_default_health_checks(
         SessionCheck(),
         SchedulerCheck(),
         GitRepositoriesCheck(config_path=config_path),
-        AiApiCheck(),
+        AgyCliCheck(),
     ]
     if include_canary:
         checks.append(CanaryPortalHealthCheck(portal_config=portal_config))

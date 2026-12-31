@@ -8,6 +8,11 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, status
 
+from ...drafter.agy_cli import (
+    AgyCliError,
+    AgyNotAuthenticatedError,
+    AgyNotInstalledError,
+)
 from ...store import LedgerStore
 from ..services.entry_service import (
     ApproveEntryRequest,
@@ -93,6 +98,18 @@ def post_entry_draft(
     store = LedgerStore(db_path=db_path or "data/state.db")
     try:
         return regenerate_draft(target_date=target_d, store=store)
+    except (AgyNotInstalledError, AgyNotAuthenticatedError) as exc:
+        logger.warning("Antigravity CLI unavailable during draft regeneration: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+    except AgyCliError as exc:
+        logger.error("Antigravity CLI execution error during draft regeneration: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(exc),
+        ) from exc
     except Exception as exc:  # noqa: BLE001
         logger.error("Failed to regenerate draft: %s", exc)
         raise HTTPException(

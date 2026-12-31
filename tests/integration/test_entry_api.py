@@ -136,12 +136,13 @@ def test_post_entry_draft_success(client: TestClient, temp_db: Path) -> None:
         ),
         evidence_refs={"aktivitas": ["ev1"]},
         prompt_version="v1",
-        model="gemini-2.5-flash",
+        model="agy-default",
     )
+    mock_client.effective_model = "agy-default"
     mock_client.generate.return_value = mock_draft
 
     with patch(
-        "magang_log.server.services.entry_service.GeminiModelClient",
+        "magang_log.server.services.entry_service.AgyCliModelClient",
         return_value=mock_client,
     ):
         payload = {"work_date": today.isoformat()}
@@ -260,7 +261,7 @@ def test_post_entry_draft_collects_fresh_git_evidence_when_db_empty(
     )
 
     cfg = AppConfig(
-        llm=LLMSettings(model="gemini-3.5-flash"),
+        llm=LLMSettings(model=""),
         sources=SourcesSettings(
             git=GitSourceSettings(enabled=True, repositories=[str(repo_dir)]),
             notes=NotesSourceSettings(enabled=False),
@@ -269,15 +270,15 @@ def test_post_entry_draft_collects_fresh_git_evidence_when_db_empty(
         ),
     )
 
-    monkeypatch.setenv("GEMINI_API_KEY", "AIzaSyTestKey1234567890")
     monkeypatch.setattr("magang_log.server.services.entry_service.load_config", lambda: cfg)
     monkeypatch.setattr("magang_log.server.routers.dashboard.load_config", lambda: cfg)
 
     captured_payloads: list[str] = []
 
-    class SpyGeminiClient:
-        def __init__(self, api_key: str | None = None, model: str = "gemini-3.5-flash", **kwargs):
+    class SpyAgyClient:
+        def __init__(self, model: str = "", timeout_seconds: int = 120, **kwargs):
             self.model = model
+            self.effective_model = model or "agy-default"
 
         def generate(self, system_prompt: str, user_payload: str, schema):
             captured_payloads.append(user_payload)
@@ -300,7 +301,7 @@ def test_post_entry_draft_collects_fresh_git_evidence_when_db_empty(
                     evidence_refs={"aktivitas": [], "pembelajaran": [], "kendala": []},
                     needs_input=["aktivitas", "kendala", "pembelajaran"],
                     prompt_version="v1",
-                    model=self.model,
+                    model=self.effective_model,
                 )
             ev_items = LedgerStore(db_path=temp_db).get_evidence_for_date(today)
             ev_ids = [ev.id for ev in ev_items]
@@ -322,10 +323,13 @@ def test_post_entry_draft_collects_fresh_git_evidence_when_db_empty(
                 evidence_refs={"aktivitas": ev_ids, "pembelajaran": ev_ids, "kendala": []},
                 needs_input=[],
                 prompt_version="v1",
-                model=self.model,
+                model=self.effective_model,
             )
 
-    monkeypatch.setattr("magang_log.server.services.entry_service.GeminiModelClient", SpyGeminiClient)
+    monkeypatch.setattr(
+        "magang_log.server.services.entry_service.AgyCliModelClient",
+        SpyAgyClient,
+    )
 
     # Evidence feed shows strong git commits even when SQLite evidence table starts empty
     ev_resp = client.get(f"/api/evidence/today?date={today.isoformat()}&db={temp_db}")
@@ -340,115 +344,82 @@ def test_post_entry_draft_collects_fresh_git_evidence_when_db_empty(
     )
     assert draft_resp.status_code == 200
     data = draft_resp.json()
-    assert captured_payloads, "Expected GeminiModelClient.generate to be called"
+    assert captured_payloads, "Expected AgyCliModelClient.generate to be called"
     assert "feat: implement audit report filters and filter chips" in captured_payloads[0]
     assert "Tidak ada data aktivitas" not in data["draft"]["aktivitas"]
     assert data["draft"]["evidence_refs"].get("aktivitas")
+    saved = LedgerStore(db_path=temp_db).get_entry(today)
+    assert saved is not None
+    assert saved.model == "agy-default"
     assert len(LedgerStore(db_path=temp_db).get_evidence_for_date(today)) == 1
 
 
-def test_post_entry_draft_recovers_on_503_unavailable_without_fake_fallback(
+@pytest.mark.parametrize(
+    ("error_kind", "error_message", "expected_status", "expected_fragment"),
+    [
+        (
+            "not_installed",
+            "Antigravity CLI (agy) belum terpasang. Jalankan: irm https://antigravity.google/cli/install.ps1 | iex",
+            503,
+            "belum terpasang",
+        ),
+        (
+            "not_authenticated",
+            "Antigravity CLI belum login. Jalankan `agy login` terlebih dahulu.",
+            503,
+            "agy login",
+        ),
+        (
+            "execution",
+            "Eksekusi agy CLI melebihi batas waktu 120 detik.",
+            502,
+            "batas waktu",
+        ),
+    ],
+)
+def test_post_entry_draft_fails_closed_on_agy_errors(
     client: TestClient,
     temp_db: Path,
-    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    error_kind: str,
+    error_message: str,
+    expected_status: int,
+    expected_fragment: str,
 ) -> None:
-    from magang_log.settings import (
-        AppConfig,
-        AppSourceSettings,
-        BrowserSourceSettings,
-        GitSourceSettings,
-        LLMSettings,
-        NotesSourceSettings,
-        SourcesSettings,
+    from magang_log.drafter.agy_cli import (
+        AgyExecutionError,
+        AgyNotAuthenticatedError,
+        AgyNotInstalledError,
     )
 
+    error_map = {
+        "not_installed": AgyNotInstalledError,
+        "not_authenticated": AgyNotAuthenticatedError,
+        "execution": AgyExecutionError,
+    }
     today = date.today()
-    repo_dir = tmp_path / "ams-frontend"
-    _init_git_repo_with_commit(
-        repo_dir,
-        "feat: add excel export for movement report",
-        f"{today.isoformat()}T11:00:00+07:00",
-    )
 
-    cfg = AppConfig(
-        llm=LLMSettings(model="gemini-3.5-flash"),
-        sources=SourcesSettings(
-            git=GitSourceSettings(enabled=True, repositories=[str(repo_dir)]),
-            notes=NotesSourceSettings(enabled=False),
-            browser=BrowserSourceSettings(enabled=False),
-            app=AppSourceSettings(enabled=False),
-        ),
-    )
-
-    monkeypatch.setenv("GEMINI_API_KEY", "AIzaSyTestKey1234567890")
-    monkeypatch.setattr("magang_log.server.services.entry_service.load_config", lambda: cfg)
-
-    attempted_models: list[str] = []
-    save_cfg_calls: list[str] = []
-
-    class Transient503GeminiClient:
-        def __init__(self, api_key: str | None = None, model: str = "gemini-3.5-flash", **kwargs):
+    class FailingAgyClient:
+        def __init__(self, model: str = "", timeout_seconds: int = 120, **kwargs):
             self.model = model
+            self.effective_model = model or "agy-default"
 
         def generate(self, system_prompt: str, user_payload: str, schema):
-            attempted_models.append(self.model)
-            if self.model == "gemini-3.5-flash":
-                raise RuntimeError(
-                    'Panggilan Gemini API gagal (HTTP 503): {"error": {"code": 503, "status": "UNAVAILABLE"}}'
-                )
-            return LogEntryDraft(
-                work_date=today,
-                kehadiran="Hadir",
-                aktivitas=(
-                    "Menambahkan fitur ekspor Excel pada movement report beserta proteksi batas baris "
-                    "dan validasi hasil unduhan pada repositori ams-frontend."
-                ),
-                pembelajaran=(
-                    "Memahami strategi pembatasan ekspor dataset besar pada antarmuka web agar aplikasi "
-                    "peramban tetap responsif dan terhindar dari kehabisan memori."
-                ),
-                kendala=(
-                    "Mengatasi risiko timeout saat proses ekspor massal dengan menerapkan pembatasan "
-                    "maksimal sepuluh ribu baris beserta pengujian unit komprehensif."
-                ),
-                evidence_refs={"aktivitas": ["ev-git"], "pembelajaran": [], "kendala": []},
-                needs_input=[],
-                prompt_version="v1",
-                model=self.model,
-            )
+            raise error_map[error_kind](error_message)
 
     monkeypatch.setattr(
-        "magang_log.server.services.entry_service.GeminiModelClient",
-        Transient503GeminiClient,
-    )
-    monkeypatch.setattr(
-        "magang_log.server.services.setup_service.fetch_available_gemini_models",
-        lambda api_key=None: {
-            "models": [
-                {"id": "gemini-3.5-flash", "display_name": "Gemini 3.5 Flash", "is_recommended": True},
-                {"id": "gemini-flash-latest", "display_name": "Gemini Flash Latest", "is_recommended": False},
-            ]
-        },
-    )
-    monkeypatch.setattr(
-        "magang_log.server.services.setup_service.save_app_configuration",
-        lambda c: save_cfg_calls.append(c.llm.model),
+        "magang_log.server.services.entry_service.AgyCliModelClient",
+        FailingAgyClient,
     )
 
-    draft_resp = client.post(
+    resp = client.post(
         f"/api/entry/draft?db={temp_db}",
         json={"work_date": today.isoformat()},
     )
-    assert draft_resp.status_code == 200
-    data = draft_resp.json()
-    assert attempted_models == ["gemini-3.5-flash", "gemini-flash-latest"]
-    assert "ekspor Excel" in data["draft"]["aktivitas"]
-    assert "Melakukan pengerjaan dan verifikasi aktivitas teknis" not in data["draft"]["aktivitas"]
-    assert save_cfg_calls == []
-    saved = LedgerStore(db_path=temp_db).get_entry(today)
-    assert saved is not None
-    assert saved.model == "gemini-flash-latest"
+    assert resp.status_code == expected_status
+    assert expected_fragment in resp.json()["detail"].lower()
+    # Fail-closed: no dummy draft persisted in ledger
+    assert LedgerStore(db_path=temp_db).get_entry(today) is None
 
 
 def test_post_entry_draft_includes_incremental_git_commits_after_initial_draft(
@@ -516,7 +487,7 @@ def test_post_entry_draft_includes_incremental_git_commits_after_initial_draft(
     )
 
     cfg = AppConfig(
-        llm=LLMSettings(model="gemini-3.5-flash"),
+        llm=LLMSettings(model=""),
         sources=SourcesSettings(
             git=GitSourceSettings(enabled=True, repositories=[str(repo_dir)]),
             notes=NotesSourceSettings(enabled=False),
@@ -525,14 +496,14 @@ def test_post_entry_draft_includes_incremental_git_commits_after_initial_draft(
         ),
     )
 
-    monkeypatch.setenv("GEMINI_API_KEY", "AIzaSyTestKey1234567890")
     monkeypatch.setattr("magang_log.server.services.entry_service.load_config", lambda: cfg)
 
     captured_payloads: list[str] = []
 
-    class CapturingGeminiClient:
-        def __init__(self, api_key: str | None = None, model: str = "gemini-3.5-flash", **kwargs):
+    class CapturingAgyClient:
+        def __init__(self, model: str = "", timeout_seconds: int = 120, **kwargs):
             self.model = model
+            self.effective_model = model or "agy-default"
 
         def generate(self, system_prompt: str, user_payload: str, schema):
             captured_payloads.append(user_payload)
@@ -554,12 +525,12 @@ def test_post_entry_draft_includes_incremental_git_commits_after_initial_draft(
                 evidence_refs={"aktivitas": ["legacy01"], "pembelajaran": [], "kendala": []},
                 needs_input=[],
                 prompt_version="v1",
-                model=self.model,
+                model=self.effective_model,
             )
 
     monkeypatch.setattr(
-        "magang_log.server.services.entry_service.GeminiModelClient",
-        CapturingGeminiClient,
+        "magang_log.server.services.entry_service.AgyCliModelClient",
+        CapturingAgyClient,
     )
 
     resp = client.post(

@@ -172,7 +172,7 @@ class ConditionalAutoApprovalEngine:
             draft_json=draft_json_str,
             approved_json=approved_json_str,
             prompt_version=getattr(draft, "prompt_version", "v1"),
-            model=getattr(draft, "model", "gemini-2.5-flash"),
+            model=getattr(draft, "model", "agy-default"),
             edit_ratio=0.0,
             content_hash=entry.content_hash,
             portal_status=Status.PERLU_REVIEW.value,

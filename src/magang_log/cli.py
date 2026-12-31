@@ -392,6 +392,29 @@ class CliApprovalStage:
         return _confirm_interactively(candidate)
 
 
+def _build_agy_drafter_stage(cfg: Any) -> Any:
+    """Inisialisasi DraftingStage berbasis AgyCliModelClient dari konfigurasi aktif."""
+    from .drafter import AgyCliModelClient, DraftingStage, EvidenceDrafter
+    from .validator import MultiStageValidator
+
+    llm_cfg = getattr(cfg, "llm", None)
+    configured_model = str(getattr(llm_cfg, "model", "") or "").strip()
+    timeout_seconds = int(getattr(llm_cfg, "timeout_seconds", 120) or 120)
+
+    client = AgyCliModelClient(
+        model=configured_model,
+        timeout_seconds=timeout_seconds,
+    )
+    evidence_drafter = EvidenceDrafter(
+        model_client=client,
+        model_name=client.effective_model,
+    )
+    return DraftingStage(
+        drafter=evidence_drafter,
+        validator=MultiStageValidator(),
+    )
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     d = date.fromisoformat(args.date) if args.date else date.today()
     cfg_path = Path(args.config) if getattr(args, "config", None) else None
@@ -433,24 +456,8 @@ def cmd_run(args: argparse.Namespace) -> int:
         notifier = WindowsToastNotifier(notify_on_success=notify_on_success)
 
     drafter_stage = None
-    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if api_key and "PYTEST_CURRENT_TEST" not in os.environ:
-        from .drafter import DraftingStage, EvidenceDrafter, GeminiModelClient
-        from .validator import MultiStageValidator
-
-        client = GeminiModelClient(
-            api_key=api_key,
-            model=getattr(cfg.llm, "model", "gemini-3.5-flash"),
-            temperature=getattr(cfg.llm, "temperature", 0.2),
-        )
-        evidence_drafter = EvidenceDrafter(
-            model_client=client,
-            model_name=getattr(cfg.llm, "model", "gemini-3.5-flash"),
-        )
-        drafter_stage = DraftingStage(
-            drafter=evidence_drafter,
-            validator=MultiStageValidator(),
-        )
+    if "PYTEST_CURRENT_TEST" not in os.environ:
+        drafter_stage = _build_agy_drafter_stage(cfg)
 
     class CliCollectorStage:
         def __init__(self, config: Any, store: LedgerStore) -> None:
@@ -694,24 +701,8 @@ def cmd_review(args: argparse.Namespace) -> int:
 
     # 4. Inisialisasi ReviewSession
     drafter_stage = None
-    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if api_key and "PYTEST_CURRENT_TEST" not in os.environ:
-        from .drafter import DraftingStage, EvidenceDrafter, GeminiModelClient
-        from .validator import MultiStageValidator
-
-        client = GeminiModelClient(
-            api_key=api_key,
-            model=getattr(cfg.llm, "model", "gemini-3.5-flash"),
-            temperature=getattr(cfg.llm, "temperature", 0.2),
-        )
-        evidence_drafter = EvidenceDrafter(
-            model_client=client,
-            model_name=getattr(cfg.llm, "model", "gemini-3.5-flash"),
-        )
-        drafter_stage = DraftingStage(
-            drafter=evidence_drafter,
-            validator=MultiStageValidator(),
-        )
+    if "PYTEST_CURRENT_TEST" not in os.environ:
+        drafter_stage = _build_agy_drafter_stage(cfg)
 
     session = ReviewSession(
         store=store,

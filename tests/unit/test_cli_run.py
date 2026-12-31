@@ -92,3 +92,28 @@ def test_cli_run_dry_run_with_auto_approve(
     assert payload["state"] == "DRYRUN"
     assert payload["status"] == "DRYRUN"
     assert payload["exit_code"] == 0
+
+
+def test_build_agy_drafter_stage_uses_llm_settings_without_gemini_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from magang_log.cli import _build_agy_drafter_stage
+    from magang_log.drafter import AgyCliModelClient
+    from magang_log.settings import AppConfig, LLMSettings
+
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+    cfg_auto = AppConfig(llm=LLMSettings(provider="agy", model="", timeout_seconds=150))
+    stage_auto = _build_agy_drafter_stage(cfg_auto)
+    assert isinstance(stage_auto.drafter.model_client, AgyCliModelClient)
+    assert stage_auto.drafter.model_client.model == ""
+    assert stage_auto.drafter.model_client.timeout_seconds == 150
+    assert stage_auto.drafter.model_name == "agy-default"
+
+    cfg_named = AppConfig(
+        llm=LLMSettings(provider="agy", model="gemini-4-neon-high", timeout_seconds=90)
+    )
+    stage_named = _build_agy_drafter_stage(cfg_named)
+    assert stage_named.drafter.model_client.model == "gemini-4-neon-high"
+    assert stage_named.drafter.model_client.timeout_seconds == 90
+    assert stage_named.drafter.model_name == "gemini-4-neon-high"
