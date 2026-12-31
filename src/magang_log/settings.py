@@ -7,7 +7,7 @@ import logging
 import os
 import re
 from pathlib import Path
-from typing import Sequence
+from typing import Any, Literal, Sequence
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -98,12 +98,62 @@ class ReviewSettings(StrictBaseModel):
     auto_if_confident: bool = False
 
 
+LEGACY_GEMINI_API_MODELS: frozenset[str] = frozenset(
+    {
+        "gemini-3.5-flash",
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-2.0-flash",
+        "gemini-2.0-flash-exp",
+        "gemini-1.5-flash",
+        "gemini-flash-latest",
+        "gemini-3.7-flash",
+        "gemini-3.8-flash",
+        "gemini-2.5-pro",
+        "gemini-1.5-pro",
+        "gemini-pro-latest",
+    }
+)
+
+
 class LLMSettings(StrictBaseModel):
-    provider: str = "gemini"
-    model: str = "gemini-3.5-flash"
-    temperature: float = 0.2
+    provider: Literal["agy"] = "agy"
+    model: str = ""
+    timeout_seconds: int = Field(default=120, gt=0)
     max_input_tokens: int = 6000
     daily_token_budget: int = 20000
+
+
+def _normalize_legacy_llm_settings(parsed: dict[str, Any], target_file: Path) -> None:
+    """Normalisasi konfigurasi `llm` lama berbasis Gemini API ke `agy` dengan peringatan log."""
+    llm_raw = parsed.get("llm")
+    if not isinstance(llm_raw, dict):
+        return
+
+    raw_provider = llm_raw.get("provider")
+    if isinstance(raw_provider, str) and raw_provider.strip().lower() == "gemini":
+        llm_raw["provider"] = "agy"
+        logger.warning(
+            "Konfigurasi lama di %s: `llm.provider: %s` dinormalisasi otomatis ke 'agy'.",
+            target_file,
+            raw_provider,
+        )
+
+    raw_model = llm_raw.get("model")
+    if isinstance(raw_model, str) and raw_model.strip().lower() in LEGACY_GEMINI_API_MODELS:
+        llm_raw["model"] = ""
+        logger.warning(
+            "Konfigurasi lama di %s: `llm.model: %s` (model API Gemini) dinormalisasi otomatis ke '' (Auto).",
+            target_file,
+            raw_model,
+        )
+
+    if "temperature" in llm_raw:
+        llm_raw.pop("temperature")
+        logger.warning(
+            "Konfigurasi lama di %s: `llm.temperature` tidak lagi didukung pada agy CLI dan dihapus otomatis.",
+            target_file,
+        )
 
 
 class GitSourceSettings(StrictBaseModel):
@@ -259,6 +309,8 @@ def load_config(
         raise ConfigurationError(
             f"Isi file konfigurasi harus berupa mapping/dictionary: {target_file}"
         )
+
+    _normalize_legacy_llm_settings(parsed, target_file)
 
     try:
         config = AppConfig.model_validate(parsed)
@@ -426,6 +478,8 @@ def update_config_browser_domains(
     # Validasi bahwa hasil pembaruan valid menurut skema AppConfig
     try:
         re_parsed = yaml.safe_load(new_text)
+        if isinstance(re_parsed, dict):
+            _normalize_legacy_llm_settings(re_parsed, target)
         AppConfig.model_validate(re_parsed)
     except (yaml.YAMLError, ValidationError) as exc:
         logger.debug(
@@ -434,6 +488,8 @@ def update_config_browser_domains(
         )
         new_text = yaml.safe_dump(parsed, sort_keys=False, allow_unicode=True)
         re_parsed = yaml.safe_load(new_text)
+        if isinstance(re_parsed, dict):
+            _normalize_legacy_llm_settings(re_parsed, target)
         try:
             AppConfig.model_validate(re_parsed)
         except ValidationError as val_exc:

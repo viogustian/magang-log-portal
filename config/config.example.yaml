@@ -15,9 +15,9 @@ review:
   mode: review             # review | auto_if_confident
 
 llm:
-  provider: gemini         # gemini via official google-genai SDK (Free Tier AI Studio)
-  model: "gemini-3.5-flash"
-  temperature: 0.2
+  provider: agy            # Antigravity CLI lokal (wajib terpasang & login)
+  model: ""                # "" = Auto (Default agy CLI)
+  timeout_seconds: 120
   max_input_tokens: 6000
   daily_token_budget: 20000
 
