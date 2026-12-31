@@ -6,7 +6,7 @@
 
 Aplikasi desktop Windows (*standalone installer*) dan otomasi CLI untuk membantu menyusun, meninjau, dan mengisi laporan harian logbook di portal **MagangHub Monev** secara rapi, aman, dan terverifikasi.
 
-MagangLog Portal menggabungkan **pengumpul bukti aktivitas kerja lokal** (Git commit, catatan harian, aktivitas aplikasi, dan riwayat browser yang disaring), **AI Drafter (Google Gemini)** dengan sanitasi privasi ketat, **Dashboard Desktop (.NET 8 WinForms)**, serta **otomasi browser Playwright** untuk pengisian form portal tanpa pernah memalsukan lokasi atau mengirim laporan tanpa persetujuan.
+MagangLog Portal menggabungkan **pengumpul bukti aktivitas kerja lokal** (Git commit, catatan harian, aktivitas aplikasi, dan riwayat browser yang disaring), **AI Drafter (Antigravity CLI / `agy`)** dengan sanitasi privasi ketat, **Dashboard Desktop (.NET 8 WinForms)**, serta **otomasi browser Playwright** untuk pengisian form portal tanpa pernah memalsukan lokasi atau mengirim laporan tanpa persetujuan.
 
 ---
 
@@ -24,24 +24,25 @@ MagangLog Portal menggabungkan **pengumpul bukti aktivitas kerja lokal** (Git co
 ### Kebutuhan Minimum di Laptop Pengguna
 1. **Windows 10 / Windows 11 (64-bit).**
 2. **Google Chrome** sudah terpasang (digunakan untuk membuka & mengisi portal MagangHub).
-3. **Gemini API Key** gratis dari [Google AI Studio](https://aistudio.google.com/apikey).
-4. **Git for Windows** *(opsional — hanya diperlukan jika Anda ingin mengambil bukti aktivitas otomatis dari riwayat commit Git proyek Anda)*.
+3. **Antigravity CLI (`agy`)** sudah terpasang (installer akan memeriksa keberadaan `agy.exe` di `%LOCALAPPDATA%\agy\bin\agy.exe` dan `PATH`, lalu menawarkan pemasangan otomatis melalui PowerShell tanpa hak administrator jika belum tersedia; pada mode silent installer akan batal bila `agy` belum terpasang).
+4. **Git for Windows** *(opsional: hanya diperlukan jika Anda ingin mengambil bukti aktivitas otomatis dari riwayat commit Git proyek Anda)*.
 
-> **Catatan:** Anda **tidak perlu** menginstal Python, **tidak perlu** menginstal .NET SDK, dan **tidak perlu** mengetik perintah terminal apa pun.
+> **Catatan:** Anda **tidak perlu** menginstal Python, **tidak perlu** menginstal .NET SDK, dan **tidak perlu** membuat atau mengelola API key manual.
 
 ### Langkah Pemasangan & Pemakaian
 1. Buka halaman **[Releases Terbaru di GitHub](https://github.com/viogustian/magang-log-portal/releases/latest)** dan unduh file **[`MagangLogPortal_Setup_v2.0.0.exe`](https://github.com/viogustian/magang-log-portal/releases/latest/download/MagangLogPortal_Setup_v2.0.0.exe)**.
 2. Jalankan file installer `.exe` tersebut:
    - Jika muncul peringatan **Windows Defender SmartScreen** (*"Windows protected your PC"*), klik **More info** → **Run anyway** *(wajar untuk aplikasi open-source tanpa sertifikat tanda tangan berbayar)*.
+   - Jika `agy` belum terpasang, installer akan menawarkan instalasi otomatis melalui `irm https://antigravity.google/cli/install.ps1 | iex` (tanpa hak Administrator). Login akun dilakukan di Step 1 Setup Wizard, bukan di jendela installer.
    - Klik **Next → Install → Finish** *(bisa diinstal per-user tanpa hak Administrator)*.
 3. Buka aplikasi **MagangLog Portal** dari Start Menu atau ikon Desktop.
-4. Jalankan **Setup Wizard** lalu lakukan:
-   - **Langkah 1 (Sistem & Gemini API):** Pastikan status requirement siap, lalu masukkan **Gemini API Key** Anda dan klik tes koneksi.
+4. Pada pemakaian pertama (*first-run*), **Setup Wizard** terbuka otomatis (tidak ada tombol pembuka ulang Setup Wizard di header `LocalDashboard`; jika ditutup sebelum selesai, aplikasi keluar bersih). Lakukan:
+   - **Langkah 1 (Antigravity CLI & Requirement Sistem):** Pastikan status `agy` terpasang, klik **Login Antigravity** bila belum login (atau **Cek Ulang**), pilih model opsional (default: `Auto (Default agy CLI)`), dan pastikan seluruh requirement sistem siap.
    - **Langkah 2 (Folder Proyek):** Pilih folder proyek/repositori Git tempat Anda bekerja.
-   - **Langkah 3 (Profil Kerja & Kata Kunci):** Pilih bidang/peran magang Anda (atau gunakan preset bawaan seperti *Software Engineer*, dll.).
+   - **Langkah 3 (Profil Kerja & Kata Kunci):** Ceritakan peran magang Anda untuk prediksi otomatis via `agy` (atau gunakan preset offline bawaan seperti *Software Engineer*, dll.).
    - **Langkah 4 (Sumber Bukti & Privasi):** Pilih sumber bukti yang diizinkan (Git, Catatan, Aplikasi, Browser) dan setujui ketentuan privasi.
    - **Langkah 5 (Mode Pengiriman):** Pilih apakah laporan ditinjau manual sebelum dikirim (*Review*) atau mode lain sesuai kebutuhan.
-   - **Langkah 6 (Ringkasan & Simpan):** Periksa ringkasan lalu simpan konfigurasi.
+   - **Langkah 6 (Ringkasan & Simpan):** Periksa ringkasan kesiapan `agy` dan model terpilih, lalu simpan konfigurasi. Pengaturan selanjutnya diubah dari menu **Pengaturan** di header `LocalDashboard` (sidebar vertikal, termasuk panel **Antigravity CLI & Portal**).
 5. **Login ke Portal MagangHub (Sekali Saja):**
    - Klik tombol **Login Portal** di Dashboard utama.
    - Jendela Google Chrome akan terbuka ke MagangHub Monev — silakan login serta isi **OTP / CAPTCHA** seperti biasa.
@@ -115,7 +116,7 @@ Seluruh perintah CLI juga tersedia untuk pengguna tingkat lanjut (baik lewat `ba
 | `magang-log doctor` | Memeriksa kesehatan konfigurasi lokal, database, dan jadwal (`--portal` untuk cek selector) |
 | `magang-log note "Isi catatan" --type aktivitas` | Menambah catatan manual (`--type`: `aktivitas`, `pembelajaran`, atau `kendala`) |
 | `magang-log preview-evidence` | Melihat bukti aktivitas yang terkumpul hari ini tanpa menyentuh LLM/portal |
-| `magang-log preview-payload` | Melihat payload JSON yang akan dikirim ke Gemini (sudah disanitasi privasinya) |
+| `magang-log preview-payload` | Melihat payload JSON yang akan dikirim ke Antigravity CLI (`agy`, sudah disanitasi privasinya) |
 | `magang-log run --dry-run` | Menjalankan simulasi pipeline penuh tanpa mengirim ke portal |
 | `magang-log run` | Menjalankan pipeline harian lengkap (kumpul bukti → buat draf → validasi → review → submit) |
 | `magang-log review` | Meninjau dan menyetujui draf logbook secara interaktif di terminal |
@@ -127,12 +128,12 @@ Seluruh perintah CLI juga tersedia untuk pengguna tingkat lanjut (baik lewat `ba
 
 ---
 
-## Arsitektur Privasi Data, Etika AI (Gemini) & Guardrails Keamanan
+## Arsitektur Privasi Data, Etika AI (Antigravity CLI) & Guardrails Keamanan
 
 Aplikasi ini dibangun dengan prinsip **Privacy by Design**, **Zero Surveillance Boundary**, dan **Human-in-the-Loop**. Seluruh pembatasan berikut ditegakkan langsung di level kode Python (bukan sekadar aturan prompt):
 
 ### 1. Sanitasi Privasi Deterministik Pra-LLM ([`collectors/privacy.py`](src/magang_log/collectors/privacy.py))
-Sebelum bukti aktivitas apa pun dikirim ke Gemini API, fungsi `collect_and_sanitize_evidence()` ([`collectors/factory.py`](src/magang_log/collectors/factory.py)) menjalankan `DeterministicPrivacyEngine` dengan urutan 8 tahap deterministik:
+Sebelum bukti aktivitas apa pun dikirim ke Antigravity CLI (`agy`), fungsi `collect_and_sanitize_evidence()` ([`collectors/factory.py`](src/magang_log/collectors/factory.py)) menjalankan `DeterministicPrivacyEngine` dengan urutan 8 tahap deterministik:
 1. **Penyaringan Password (`redact_passwords=True`):** Assignment seperti `password=...` atau `password:...` otomatis diganti menjadi `[REDACTED_PASSWORD]`.
 2. **Penyaringan Token & API Key (`redact_tokens=True`):** Regex khusus mendeteksi dan menyensor Bearer token, GitHub PAT (`ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_`), Slack token (`xox[baprs]-`), GitLab PAT (`glpat-`), AWS Access Key (`AKIA...`), prefix key `sk-...`, serta parameter `api_key`, `access_token`, `auth_token`, `secret_key`, dan `token` menjadi `[REDACTED_TOKEN]`.
 3. **Penyaringan Email (`redact_emails=True`):** Alamat email disensor menjadi `[REDACTED_EMAIL]`.
@@ -142,7 +143,7 @@ Sebelum bukti aktivitas apa pun dikirim ke Gemini API, fungsi `collect_and_sanit
 7. **Aturan Kustom (`custom_rules`):** Mendukung pola regex penyensoran tambahan sesuai kebijakan instansi/perusahaan Anda.
 8. **Pembatasan Panjang Teks:** Membatasi `max_title_length` maksimal `300` karakter dan `max_detail_length` maksimal `1000` karakter serta menghitung ulang ID bukti setelah disanitasi.
 
-> Anda dapat memeriksa payload JSON final yang telah disanitasi sebelum dikirim ke Gemini dengan menjalankan `magang-log preview-payload`.
+> Anda dapat memeriksa payload JSON final yang telah disanitasi sebelum dikirim ke `agy` dengan menjalankan `magang-log preview-payload`.
 
 ### 2. Minimasi Data & *Zero Surveillance Boundary* pada Kolektor
 - **Git Lokal ([`collectors/git.py`](src/magang_log/collectors/git.py), [`settings.py`](src/magang_log/settings.py)):** Secara bawaan `include_diff: False` dan `send_to_llm: ["commit_message", "file_paths_relative"]`. Kolektor hanya mengambil metadata commit (`git show --no-patch`) dan statistik berkas relatif (`--numstat`) — **isi *source code* maupun *diff patch* proyek perusahaan tidak dikirim ke AI**.
@@ -151,15 +152,15 @@ Sebelum bukti aktivitas apa pun dikirim ke Gemini API, fungsi `collect_and_sanit
   - Database `History` disalin ke berkas snapshot sementara dan dibuka dalam mode read-only `sqlite3` (`?immutable=1`) lalu langsung dihapus (`unlink`).
   - Fungsi `sanitize_url()` menghapus seluruh *query string* (`?...`) dan *hash fragment* (`#...`) agar token sesi atau parameter privat di URL tidak pernah terbawa.
 - **Aktivitas Aplikasi Desktop ([`collectors/app.py`](src/magang_log/collectors/app.py), [`recent.py`](src/magang_log/collectors/recent.py), [`session_log.py`](src/magang_log/collectors/session_log.py)):** Menerapkan *strict opt-in allowlist* berdasarkan ekstensi file dan proses di `WorkProfile`. Tanpa `WorkProfile` aktif, kolektor mengembalikan hasil kosong (*zero surveillance boundary*). Path direktori pengguna (`C:\Users\<user>`) disingkat menjadi `~` lewat `sanitize_path()`, dan detail log sesi disaring melalui `sanitize_log_detail()` (`SENSITIVE_PARAM_REGEX` → `[REDACTED]`).
-- **Evidence Strength Gate ([`collectors/strength.py`](src/magang_log/collectors/strength.py)):** Fungsi `evaluate_evidence_strength()` memblokir pemanggilan Gemini (`PERLU_INPUT`, exit code `10`) jika tidak ada minimal 1 bukti kategori `strong` (commit Git atau catatan manual), dan `filter_evidence_for_llm()` menghormati saklar `send_to_llm` per sumber.
+- **Evidence Strength Gate ([`collectors/strength.py`](src/magang_log/collectors/strength.py)):** Fungsi `evaluate_evidence_strength()` memblokir pemanggilan LLM (`PERLU_INPUT`, exit code `10`) jika tidak ada minimal 1 bukti kategori `strong` (commit Git atau catatan manual), dan `filter_evidence_for_llm()` menghormati saklar `send_to_llm` per sumber.
 
-### 3. Etika AI (Google Gemini) & Guardrails Generasi Draf
-- **Klien REST Tanpa Akses Eksekusi Tool ([`drafter/client.py`](src/magang_log/drafter/client.py)):** `GeminiModelClient` menghubungi endpoint resmi Gemini `generateContent` dengan keluaran JSON terstruktur (`response_mime_type: "application/json"`) **tanpa kemampuan *tool calling* / eksekusi sistem** (`tools: None`). Model tidak bisa membaca file di luar payload, menjalankan perintah shell, atau mengirim form sendiri. API Key dikirim lewat header `x-goog-api-key` (bukan query URL), dengan batas default `max_input_tokens: 6000` dan `daily_token_budget: 20000` ([`settings.py`](src/magang_log/settings.py)).
+### 3. Etika AI (Antigravity CLI / `agy`) & Guardrails Generasi Draf
+- **Adapter Subprocess Terisolasi ([`drafter/agy_cli.py`](src/magang_log/drafter/agy_cli.py)):** `AgyCliModelClient` menjalankan `agy` CLI lokal menggunakan sesi login pengguna sendiri tanpa menyimpan API key, dengan keluaran JSON terstruktur, timeout eksplisit (`timeout_seconds: 120`), dan batas default `max_input_tokens: 6000` serta `daily_token_budget: 20000` ([`settings.py`](src/magang_log/settings.py)). Bila `agy` belum terpasang atau belum login, alur gagal secara eksplisit (*fail-closed*) tanpa fallback ke teks dummy.
 - **Anti-Halusinasi & Anti-Filler ([`prompts/draft_logbook.v1.md`](prompts/draft_logbook.v1.md), [`drafter/engine.py`](src/magang_log/drafter/engine.py)):**
   - *Hard constraint* melarang AI mengarang kegiatan di luar bukti atau memakai kalimat klise (*boilerplate* seperti *"berjalan lancar tanpa kendala"*).
   - Bila bukti tidak memuat kendala atau pembelajaran nyata, `EvidenceDrafter` otomatis menambahkan kolom terkait ke daftar `needs_input` agar dilengkapi manusia (bukan dikarang oleh AI).
 - **Pertahanan terhadap *Prompt Injection* ([`drafter/engine.py`](src/magang_log/drafter/engine.py)):** Seluruh bukti dibungkus dalam blok `<bukti>...</bukti>` sebagai *untrusted passive data*, dengan instruksi tegas kepada model untuk mengabaikan perintah atau instruksi manipulasi peran yang mungkin terselip di dalam pesan commit maupun catatan.
-- **Validator Deterministik & *Self-Correction Loop* ([`validator/engine.py`](src/magang_log/validator/engine.py), [`validator/rules.py`](src/magang_log/validator/rules.py), [`drafter/stage.py`](src/magang_log/drafter/stage.py)):** Setiap keluaran Gemini diperiksa oleh `MultiStageValidator` (maksimal `max_retries=2` di `DraftingStage`):
+- **Validator Deterministik & *Self-Correction Loop* ([`validator/engine.py`](src/magang_log/validator/engine.py), [`validator/rules.py`](src/magang_log/validator/rules.py), [`drafter/stage.py`](src/magang_log/drafter/stage.py)):** Setiap keluaran `agy` diperiksa oleh `MultiStageValidator` (maksimal `max_retries=2` di `DraftingStage`):
   - Memastikan panjang teks tiap kolom `100`–`5000` karakter.
   - Menolak format terlarang: kode Markdown (`` ``` ``, `` ` ``), bullet point (`*`, `-`, `+`, `•`), tag HTML, URL mentah, dan email.
   - Mendeteksi *canned filler* (`CANNED_FILLER_PHRASES`), keragaman leksikal rendah (`compute_lexical_diversity` `< 0.4`), serta pengulangan kalimat/trigram berlebih (`compute_repetition_ratio` `> 0.3`).
