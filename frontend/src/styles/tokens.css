@@ -1,0 +1,83 @@
+/* Editorial Workbench Design Tokens (DESIGN.md) */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-canvas: #F6F4EE;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #EFECE4;
+  --border: #DFDAD0;
+  --border-strong: #B7AFA1;
+
+  --ink-primary: #151B23;
+  --ink-secondary: #46515E;
+  --ink-muted: #5B6673;
+
+  --navy: #0F2547;
+  --navy-hover: #183663;
+  --navy-soft: #E8EEF7;
+  --navy-ink: #FFFFFF;
+
+  --teal: #0D736A;
+  --teal-hover: #095952;
+  --teal-ink: #FFFFFF;
+
+  --status-success-bg: #E4F2EB;
+  --status-success-ink: #13522D;
+  --status-info-bg: #E8EEF7;
+  --status-info-ink: #0F2547;
+  --status-warn-bg: #FAF0D7;
+  --status-warn-ink: #784604;
+  --status-danger-bg: #FCE8E8;
+  --status-danger-ink: #991B1B;
+  --status-neutral-bg: #EAE6DD;
+  --status-neutral-ink: #3E4752;
+
+  --shadow-sheet: 0 1px 2px rgba(15, 37, 71, 0.05);
+
+  --radius-sheet: 12px;
+  --radius-control: 8px;
+  --radius-chip: 6px;
+  --radius-pill: 999px;
+
+  --font-display: "Newsreader", Georgia, "Times New Roman", serif;
+  --font-ui: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-canvas: #11161D;
+  --bg-surface: #18202B;
+  --bg-subtle: #0D1218;
+  --border: #273242;
+  --border-strong: #3E4D63;
+
+  --ink-primary: #EDF1F5;
+  --ink-secondary: #B0BAC7;
+  --ink-muted: #8A96A6;
+
+  --navy: #8BB4F0;
+  --navy-hover: #A4C6F5;
+  --navy-soft: #1E2C42;
+  --navy-ink: #091529;
+
+  --teal: #2DD4BF;
+  --teal-hover: #5EEAD4;
+  --teal-ink: #062422;
+
+  --status-success-bg: #132E24;
+  --status-success-ink: #7BE0A8;
+  --status-info-bg: #192942;
+  --status-info-ink: #9CC0F5;
+  --status-warn-bg: #332710;
+  --status-warn-ink: #F5C76B;
+  --status-danger-bg: #3A191D;
+  --status-danger-ink: #FCA5A5;
+  --status-neutral-bg: #222B36;
+  --status-neutral-ink: #BCC5D0;
+
+  --shadow-sheet: 0 1px 3px rgba(0, 0, 0, 0.35);
+}

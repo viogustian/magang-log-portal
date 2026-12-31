@@ -28,9 +28,11 @@ from ..services.setup_service import (
     FolderValidationResult,
     PredictProfileResponse,
     RequirementItem,
+    SetupStatus,
     WizardProgressState,
     get_agy_models,
     get_agy_status,
+    get_setup_status,
     inspect_scheduler_status,
     launch_agy_login,
     load_wizard_progress,
@@ -205,6 +207,16 @@ class SaveProgressResponse(BaseModel):
 
     success: bool
     saved_at: str
+
+
+@router.get(
+    "/status",
+    response_model=SetupStatus,
+    summary="Check whether active configuration and partial wizard progress exist",
+)
+def read_setup_status() -> SetupStatus:
+    """Return deterministic setup readiness for first-run SetupWizard gating."""
+    return get_setup_status()
 
 
 @router.get(

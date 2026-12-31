@@ -87,6 +87,14 @@ class WizardProgressState(BaseModel):
     step_data: dict[str, Any] = Field(default_factory=dict)
 
 
+class SetupStatus(BaseModel):
+    """Lightweight setup configuration readiness snapshot for the frontend shell."""
+
+    configured: bool
+    config_path: str
+    has_wizard_progress: bool
+
+
 WINDOWS_REQUIREMENTS_GUIDANCE: dict[str, dict[str, Any]] = {
     "Python": {
         "download_url": "https://www.python.org/downloads/windows/",
@@ -484,6 +492,18 @@ def get_wizard_progress_path(root_path: Path | None = None) -> Path:
     """Return the canonical path to config/wizard-progress.yaml."""
     root = root_path or find_repo_root()
     return (root / "config" / "wizard-progress.yaml").resolve()
+
+
+def get_setup_status(root_path: Path | None = None) -> SetupStatus:
+    """Return whether active configuration and partial wizard progress exist on disk."""
+    root = Path(root_path).resolve() if root_path is not None else find_repo_root()
+    config_path = (root / "config" / "config.yaml").resolve()
+    progress_path = get_wizard_progress_path(root_path=root)
+    return SetupStatus(
+        configured=config_path.is_file(),
+        config_path=str(config_path),
+        has_wizard_progress=progress_path.is_file(),
+    )
 
 
 def load_wizard_progress(target_path: Path | str | None = None) -> WizardProgressState:
