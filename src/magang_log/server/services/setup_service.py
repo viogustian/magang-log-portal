@@ -1,17 +1,16 @@
-"""SetupWizard service layer for Gemini connectivity testing and role prediction."""
+"""SetupWizard service layer for Antigravity CLI (`agy`), requirements, role prediction, and scheduler."""
 
 from __future__ import annotations
 
 import importlib.metadata
-import json
 import logging
 import os
 import re
 import shutil
 import subprocess
 import sys
-import urllib.error
-import urllib.request
+import threading
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
@@ -26,12 +25,28 @@ try:
 except ModuleNotFoundError:
     import tomli as tomllib  # type: ignore[no-redef]
 
-from ...settings import AppConfig, find_repo_root, sync_work_profile_browser_domains
+from ...drafter.agy_cli import (
+    AGY_INSTALL_COMMAND,
+    AgyCliModelClient,
+    AgyCliStatus,
+    inspect_agy_status,
+    list_agy_models,
+    resolve_agy_executable,
+)
+from ...drafter.client import ModelClient
+from ...settings import (
+    AppConfig,
+    ConfigurationError,
+    find_repo_root,
+    load_config,
+    sync_work_profile_browser_domains,
+)
 from ...workprofile import WorkProfile, load_presets
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_MODEL = "gemini-3.5-flash"
+_AGY_LOGIN_LOCK = threading.Lock()
+_ACTIVE_AGY_LOGIN_PROC: subprocess.Popen[Any] | None = None
 
 
 class InstallationGuidance(BaseModel):
@@ -125,6 +140,20 @@ WINDOWS_REQUIREMENTS_GUIDANCE: dict[str, dict[str, Any]] = {
             "Tutup dan buka kembali terminal agar PATH Git terbarui.",
         ],
     },
+    "Antigravity CLI (agy)": {
+        "download_url": "https://antigravity.google/cli",
+        "install_steps": [
+            f"Jalankan di PowerShell: {AGY_INSTALL_COMMAND}",
+            "Tutup dan buka kembali terminal/aplikasi bila PATH belum diperbarui.",
+            "Masuk ke akun Anda dengan menjalankan: agy login",
+        ],
+        "verification_command": "agy --version; agy login --status",
+        "expected_output": "Versi agy (mis. 1.6.x) dan status Signed in",
+        "troubleshooting": [
+            "Pastikan biner ada di PATH atau %LOCALAPPDATA%\\agy\\bin\\agy.exe.",
+            "Bila belum login, jalankan 'agy login' lalu periksa ulang status dengan 'agy login --status'.",
+        ],
+    },
 }
 
 
@@ -157,6 +186,12 @@ def get_installed_version(name: str) -> str | None:
 
     if norm in ("python", "python3"):
         return f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
+
+    if norm in ("antigravity cli (agy)", "antigravity cli", "agy"):
+        st = inspect_agy_status()
+        if not st.installed:
+            return None
+        return st.version or "0.0.0"
 
     if norm in ("git",):
         git_bin = shutil.which("git")
@@ -328,13 +363,17 @@ def scan_system_requirements(root_path: Path | str | None = None) -> list[Requir
     if not any(r[0] == "Playwright" for r in requirements_to_check):
         requirements_to_check.append(("Playwright", ">=1.40"))
 
+    if not any(r[0] == "Antigravity CLI (agy)" for r in requirements_to_check):
+        requirements_to_check.append(("Antigravity CLI (agy)", ">=0.0"))
+
+    is_frozen = bool(getattr(sys, "frozen", False))
     has_dotnet = (
         (root / "desktop").exists()
         or (root / "global.json").exists()
         or any(root.glob("*.csproj"))
         or any(root.glob("*.sln"))
     )
-    if has_dotnet:
+    if has_dotnet and not is_frozen:
         requirements_to_check.append((".NET SDK", ">=8.0"))
 
     results: list[RequirementItem] = []
@@ -491,10 +530,131 @@ def save_wizard_progress(
 
 
 
+class AgyLoginResponse(BaseModel):
+    """Response payload after launching interactive `agy login`."""
+
+    success: bool
+    authenticated: bool
+    account: str | None = None
+    message: str
+
+
+def get_agy_status() -> AgyCliStatus:
+    """Inspect local Antigravity CLI installation, version, and authentication."""
+    return inspect_agy_status()
+
+
+def get_agy_models(active_model: str | None = None) -> dict[str, Any]:
+    """Return `agy models` list always prefixed by Auto plus active configured model."""
+    resolved_active = active_model
+    if resolved_active is None:
+        try:
+            cfg = load_config()
+            resolved_active = str(cfg.llm.model or "").strip()
+        except (ConfigurationError, OSError, ValueError) as exc:
+            logger.debug("Could not read active llm.model for agy-models: %s", exc)
+            resolved_active = ""
+
+    models_result = list_agy_models()
+    return {
+        "models": [
+            {
+                "id": item.id,
+                "display_name": item.display_name,
+                "is_recommended": item.is_recommended,
+            }
+            for item in models_result.models
+        ],
+        "active_model": resolved_active,
+        "source": models_result.source,
+    }
+
+
+def launch_agy_login(
+    *,
+    timeout_seconds: float = 180.0,
+    exe_resolver: Callable[[], str | None] = resolve_agy_executable,
+    status_fn: Callable[[], AgyCliStatus] = inspect_agy_status,
+    popen_fn: Callable[..., Any] = subprocess.Popen,
+) -> AgyLoginResponse:
+    """Launch visible interactive `agy login`, preventing concurrent duplicate launches."""
+    global _ACTIVE_AGY_LOGIN_PROC
+
+    exe = exe_resolver()
+    if not exe:
+        return AgyLoginResponse(
+            success=False,
+            authenticated=False,
+            account=None,
+            message=(
+                "Antigravity CLI (agy) belum terpasang. Jalankan di PowerShell: "
+                f"{AGY_INSTALL_COMMAND}"
+            ),
+        )
+
+    with _AGY_LOGIN_LOCK:
+        if _ACTIVE_AGY_LOGIN_PROC is not None and _ACTIVE_AGY_LOGIN_PROC.poll() is None:
+            current = status_fn()
+            return AgyLoginResponse(
+                success=False,
+                authenticated=current.authenticated,
+                account=current.account,
+                message=(
+                    "Proses login Antigravity CLI sedang berjalan. "
+                    "Selesaikan login pada jendela yang terbuka lalu klik Cek Ulang."
+                ),
+            )
+
+        popen_kwargs: dict[str, Any] = {"shell": False}
+        if sys.platform == "win32" and hasattr(subprocess, "CREATE_NEW_CONSOLE"):
+            popen_kwargs["creationflags"] = subprocess.CREATE_NEW_CONSOLE
+
+        try:
+            proc = popen_fn([exe, "login"], **popen_kwargs)
+        except OSError as exc:
+            logger.error("Failed to launch agy login: %s", exc)
+            return AgyLoginResponse(
+                success=False,
+                authenticated=False,
+                account=None,
+                message=f"Gagal meluncurkan perintah `agy login`: {exc}",
+            )
+        _ACTIVE_AGY_LOGIN_PROC = proc
+
+    timed_out = False
+    try:
+        proc.wait(timeout=timeout_seconds)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+    finally:
+        with _AGY_LOGIN_LOCK:
+            if not timed_out and _ACTIVE_AGY_LOGIN_PROC is proc:
+                _ACTIVE_AGY_LOGIN_PROC = None
+
+    updated = status_fn()
+    if timed_out and not updated.authenticated:
+        return AgyLoginResponse(
+            success=False,
+            authenticated=False,
+            account=updated.account,
+            message=(
+                "Jendela login masih terbuka atau melebihi batas tunggu. "
+                "Selesaikan login lalu klik Cek Ulang."
+            ),
+        )
+
+    return AgyLoginResponse(
+        success=updated.authenticated,
+        authenticated=updated.authenticated,
+        account=updated.account,
+        message=updated.message,
+    )
+
+
 class PredictProfileResponse(BaseModel):
     """Response payload for work profile prediction."""
 
-    source: Literal["gemini", "preset_fallback"]
+    source: Literal["agy", "preset_fallback"]
     profile: WorkProfile
 
 
@@ -543,218 +703,66 @@ def find_closest_preset(
     return best_preset
 
 
-FALLBACK_FLASH_MODELS: list[dict[str, Any]] = [
-    {"id": "gemini-3.5-flash", "display_name": "Gemini 3.5 Flash", "is_recommended": True},
-    {"id": "gemini-3.8-flash", "display_name": "Gemini 3.8 Flash", "is_recommended": False},
-    {"id": "gemini-flash-latest", "display_name": "Gemini Flash Latest", "is_recommended": False},
-    {"id": "gemini-3.7-flash", "display_name": "Gemini 3.7 Flash", "is_recommended": False},
-]
-
-DEPRECATED_MODELS: set[str] = {
-    "gemini-2.5-flash",
-    "gemini-2.5-flash-lite",
-    "gemini-2.0-flash",
-    "gemini-2.0-flash-exp",
-    "gemini-1.5-flash",
-    "gemini-1.5-pro",
-}
-
-
-def fetch_available_gemini_models(
-    api_key: str | None = None,
-    timeout_seconds: int = 10,
-) -> dict[str, Any]:
-    """Fetch live list of generateContent-compatible Flash models from Google AI Studio.
-
-    Filters for active text/json generative flash models and flags the recommended model.
-    Falls back gracefully to FALLBACK_FLASH_MODELS if key is missing or offline.
-    """
-    clean_key = (api_key or os.environ.get("GEMINI_API_KEY", "")).strip()
-    if not clean_key:
-        return {
-            "models": FALLBACK_FLASH_MODELS,
-            "source": "fallback_offline",
-            "active_model": DEFAULT_MODEL,
-        }
-
-    url = "https://generativelanguage.googleapis.com/v1beta/models"
-    req = urllib.request.Request(
-        url,
-        headers={"x-goog-api-key": clean_key},
-        method="GET",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=timeout_seconds) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-            raw_models = data.get("models", [])
-            items: list[dict[str, Any]] = []
-            for m in raw_models:
-                m_name = m.get("name", "").replace("models/", "")
-                methods = m.get("supportedGenerationMethods", [])
-                if "generateContent" not in methods:
-                    continue
-                if m_name in DEPRECATED_MODELS:
-                    continue
-
-                low_name = m_name.lower()
-                # Prioritize general text/json flash models, ignore specialized tts/image/robotics
-                if "flash" in low_name and not any(
-                    k in low_name for k in ("tts", "image", "transcribe", "robotics")
-                ):
-                    display_name = m.get("displayName", m_name)
-                    is_rec = (m_name == DEFAULT_MODEL)
-                    items.append({
-                        "id": m_name,
-                        "display_name": display_name,
-                        "is_recommended": is_rec,
-                    })
-
-            if not items:
-                items = list(FALLBACK_FLASH_MODELS)
-            else:
-                has_rec = any(it["is_recommended"] for it in items)
-                if not has_rec and items:
-                    items[0]["is_recommended"] = True
-
-            return {
-                "models": items,
-                "source": "google_api",
-                "active_model": DEFAULT_MODEL,
-            }
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("Failed to fetch live Gemini models from Google AI Studio: %s", exc)
-        return {
-            "models": FALLBACK_FLASH_MODELS,
-            "source": "fallback_error",
-            "active_model": DEFAULT_MODEL,
-        }
-
-
-def verify_gemini_connection(
-    api_key: str,
-    model: str = DEFAULT_MODEL,
-    timeout_seconds: int = 10,
-) -> dict[str, Any]:
-    """Test connectivity to Google AI Studio Gemini API with provided API key."""
-    clean_key = (api_key or "").strip()
-    if not clean_key:
-        raise ValueError("API key must not be empty.")
-
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    body = {
-        "contents": [{"parts": [{"text": "ping"}]}],
-        "generationConfig": {
-            "maxOutputTokens": 5,
-        },
-    }
-
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(body).encode("utf-8"),
-        headers={
-            "Content-Type": "application/json",
-            "x-goog-api-key": clean_key,
-        },
-        method="POST",
-    )
-
-    try:
-        with urllib.request.urlopen(req, timeout=timeout_seconds) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-            if not data or "candidates" not in data:
-                raise RuntimeError(f"Unexpected response format from Gemini: {data}")
-    except urllib.error.HTTPError as exc:
-        err_body = exc.read().decode("utf-8", errors="replace")
-        try:
-            err_json = json.loads(err_body)
-            msg = err_json.get("error", {}).get("message", err_body)
-        except Exception:  # noqa: BLE001
-            msg = err_body
-        raise RuntimeError(f"Gemini API error (HTTP {exc.code}): {msg}") from exc
-    except OSError as exc:
-        raise RuntimeError(f"Network error connecting to Gemini API: {exc}") from exc
-
-    return {"valid": True, "model": model}
-
-
-def call_gemini_for_profile(
+def call_agy_for_profile(
     description: str,
-    api_key: str,
-    model: str = DEFAULT_MODEL,
-    timeout_seconds: int = 30,
+    *,
+    model: str = "",
+    timeout_seconds: int = 120,
+    client: ModelClient | None = None,
 ) -> WorkProfile:
-    """Invoke Gemini structured prompt to generate a WorkProfile from job description."""
-    clean_key = (api_key or "").strip()
-    if not clean_key:
-        raise ValueError("API key must not be empty.")
-
+    """Invoke Antigravity CLI (`agy`) structured output to generate a WorkProfile."""
     system_prompt = (
         "You are an assistant that analyzes an internship role description and outputs a "
-        "tailored WorkProfile in JSON format. Provide:\n"
-        "- profile_name (string): canonical title (e.g. 'Software Engineer', 'UI/UX Designer', etc.)\n"
+        "tailored WorkProfile strictly matching the provided JSON schema. Provide:\n"
+        "- profile_name (string): canonical title (e.g. 'Software Engineer', 'UI/UX Designer')\n"
         "- natural_description (string): concise summary of work duties\n"
-        "- applications (list): desktop apps used, each with:\n"
-        "    - name (string): canonical application name\n"
-        "    - process_names (list of string): executable names (e.g. ['Code.exe'])\n"
-        "    - file_extensions (list of string): file extensions starting with a dot (e.g. ['.py'])\n"
-        "    - log_patterns (list of string): internal log path globs (default: [])\n"
+        "- applications (list): desktop apps used, each with name, process_names, file_extensions, log_patterns\n"
         "- browser_domains (list of string): websites visited for work (e.g. ['github.com'])\n"
         "- watch_folders (list of string): directories to scan (default: [])\n"
     )
-
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    body = {
-        "system_instruction": {"parts": [{"text": system_prompt}]},
-        "contents": [{"parts": [{"text": description}]}],
-        "generationConfig": {
-            "temperature": 0.2,
-            "response_mime_type": "application/json",
-        },
-    }
-
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(body).encode("utf-8"),
-        headers={
-            "Content-Type": "application/json",
-            "x-goog-api-key": clean_key,
-        },
-        method="POST",
+    active_client = client or AgyCliModelClient(model=model, timeout_seconds=timeout_seconds)
+    result = active_client.generate(
+        system_prompt=system_prompt,
+        user_payload=description.strip(),
+        schema=WorkProfile,
     )
-
-    with urllib.request.urlopen(req, timeout=timeout_seconds) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-
-    candidates = data.get("candidates", [])
-    if not candidates:
-        raise RuntimeError("Gemini did not return any candidates.")
-
-    parts = candidates[0].get("content", {}).get("parts", [])
-    if not parts:
-        raise RuntimeError("Gemini returned empty parts.")
-
-    raw_text = parts[0].get("text", "")
-    profile_dict = json.loads(raw_text)
-
-    # Clean dict to match WorkProfile fields strictly
-    allowed_fields = {"profile_name", "natural_description", "applications", "browser_domains", "watch_folders"}
-    cleaned_dict = {k: v for k, v in profile_dict.items() if k in allowed_fields}
-
-    return WorkProfile.model_validate(cleaned_dict)
+    if not isinstance(result, WorkProfile):
+        return WorkProfile.model_validate(result)
+    return result
 
 
 def predict_work_profile(
     description: str,
-    api_key: str | None = None,
-    model: str = DEFAULT_MODEL,
+    *,
+    model: str | None = None,
+    timeout_seconds: int | None = None,
+    client: ModelClient | None = None,
 ) -> PredictProfileResponse:
-    """Predict WorkProfile using Gemini, falling back to offline preset if needed."""
-    if api_key and api_key.strip():
+    """Predict WorkProfile using `agy` CLI, falling back to closest offline preset on failure."""
+    resolved_model = model
+    resolved_timeout = timeout_seconds
+    if resolved_model is None or resolved_timeout is None:
         try:
-            profile = call_gemini_for_profile(description, api_key=api_key, model=model)
-            return PredictProfileResponse(source="gemini", profile=profile)
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("Gemini prediction failed (%s); using preset fallback.", exc)
+            cfg = load_config()
+            if resolved_model is None:
+                resolved_model = str(cfg.llm.model or "").strip()
+            if resolved_timeout is None:
+                resolved_timeout = int(cfg.llm.timeout_seconds or 120)
+        except (ConfigurationError, OSError, ValueError) as exc:
+            logger.debug("Could not load config for predict_work_profile: %s", exc)
+            resolved_model = resolved_model or ""
+            resolved_timeout = resolved_timeout or 120
+
+    try:
+        profile = call_agy_for_profile(
+            description,
+            model=resolved_model,
+            timeout_seconds=resolved_timeout,
+            client=client,
+        )
+        return PredictProfileResponse(source="agy", profile=profile)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("agy CLI prediction failed (%s); using preset fallback.", exc)
 
     fallback_profile = find_closest_preset(description)
     return PredictProfileResponse(source="preset_fallback", profile=fallback_profile)

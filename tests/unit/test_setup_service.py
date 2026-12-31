@@ -1,15 +1,18 @@
-"""Unit tests for SetupWizard service helpers: preset matching and Gemini testing."""
+"""Unit tests for SetupWizard service helpers: preset matching, agy CLI, requirements, and scheduler."""
 
+import subprocess
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from magang_log.drafter.agy_cli import AGY_INSTALL_COMMAND, AgyCliStatus
 from magang_log.server.services.setup_service import (
     WizardProgressState,
     check_requirement_status,
     find_closest_preset,
     inspect_scheduler_status,
+    launch_agy_login,
     load_wizard_progress,
     predict_work_profile,
     register_task_scheduler,
@@ -17,7 +20,6 @@ from magang_log.server.services.setup_service import (
     scan_system_requirements,
     unregister_task_scheduler,
     validate_folder_paths,
-    verify_gemini_connection,
 )
 from magang_log.workprofile import ApplicationConfig, WorkProfile
 
@@ -57,23 +59,7 @@ def test_find_closest_preset_fallback_to_default_when_empty() -> None:
     assert match.profile_name == "Software Engineer"
 
 
-def test_verify_gemini_connection_empty_key() -> None:
-    with pytest.raises(ValueError, match="API key"):
-        verify_gemini_connection("")
-
-
-def test_verify_gemini_connection_success() -> None:
-    with patch("urllib.request.urlopen") as mock_urlopen:
-        mock_resp = MagicMock()
-        mock_resp.read.return_value = b'{"candidates": [{"content": {"parts": [{"text": "ok"}]}}]}'
-        mock_urlopen.return_value.__enter__.return_value = mock_resp
-
-        result = verify_gemini_connection("valid-key-123", model="gemini-2.5-flash")
-        assert result["valid"] is True
-        assert result["model"] == "gemini-2.5-flash"
-
-
-def test_predict_work_profile_gemini_success() -> None:
+def test_predict_work_profile_agy_success() -> None:
     mock_profile = WorkProfile(
         profile_name="AI Engineer",
         natural_description="Model fine-tuning and evaluation.",
@@ -81,22 +67,110 @@ def test_predict_work_profile_gemini_success() -> None:
     )
 
     with patch(
-        "magang_log.server.services.setup_service.call_gemini_for_profile",
+        "magang_log.server.services.setup_service.call_agy_for_profile",
         return_value=mock_profile,
     ):
-        result = predict_work_profile("Developing neural networks", api_key="test-key")
-        assert result.source == "gemini"
+        result = predict_work_profile("Developing neural networks", model="", timeout_seconds=60)
+        assert result.source == "agy"
         assert result.profile.profile_name == "AI Engineer"
 
 
-def test_predict_work_profile_fallback_when_gemini_fails() -> None:
+def test_predict_work_profile_fallback_when_agy_fails() -> None:
     with patch(
-        "magang_log.server.services.setup_service.call_gemini_for_profile",
-        side_effect=RuntimeError("API quota exceeded"),
+        "magang_log.server.services.setup_service.call_agy_for_profile",
+        side_effect=RuntimeError("agy unavailable"),
     ):
-        result = predict_work_profile("Coding and debugging in python", api_key="test-key")
+        result = predict_work_profile("Coding and debugging in python", model="", timeout_seconds=60)
         assert result.source == "preset_fallback"
         assert result.profile.profile_name == "Software Engineer"
+
+
+def test_launch_agy_login_missing_binary() -> None:
+    res = launch_agy_login(exe_resolver=lambda: None)
+    assert res.success is False
+    assert res.authenticated is False
+    assert AGY_INSTALL_COMMAND in res.message
+
+
+def test_launch_agy_login_guards_duplicate_concurrent_process() -> None:
+    import magang_log.server.services.setup_service as setup_svc
+
+    running_proc = MagicMock()
+    running_proc.poll.return_value = None
+    ready_status = AgyCliStatus(
+        installed=True,
+        version="1.6.6",
+        executable_path="C:\\agy\\bin\\agy.exe",
+        authenticated=False,
+        account=None,
+        status="not_authenticated",
+        message="Belum login.",
+    )
+
+    popen_spy = MagicMock()
+    with patch.object(setup_svc, "_ACTIVE_AGY_LOGIN_PROC", running_proc):
+        res = launch_agy_login(
+            exe_resolver=lambda: "C:\\agy\\bin\\agy.exe",
+            status_fn=lambda: ready_status,
+            popen_fn=popen_spy,
+        )
+
+    assert res.success is False
+    assert "sedang berjalan" in res.message
+    popen_spy.assert_not_called()
+
+
+def test_launch_agy_login_success_and_timeout_cleanup() -> None:
+    proc = MagicMock()
+    proc.wait.return_value = 0
+    proc.poll.return_value = 0
+
+    ready_status = AgyCliStatus(
+        installed=True,
+        version="1.6.6",
+        executable_path="C:\\agy\\bin\\agy.exe",
+        authenticated=True,
+        account="intern@example.com",
+        status="ready",
+        message="Antigravity CLI v1.6.6 siap digunakan sebagai intern@example.com.",
+    )
+
+    res = launch_agy_login(
+        exe_resolver=lambda: "C:\\agy\\bin\\agy.exe",
+        status_fn=lambda: ready_status,
+        popen_fn=lambda args, **kwargs: proc,
+    )
+    assert res.success is True
+    assert res.authenticated is True
+    assert res.account == "intern@example.com"
+
+    # Timeout case leaves auth false and reports window still open
+    import magang_log.server.services.setup_service as setup_svc
+
+    hanging_proc = MagicMock()
+    hanging_proc.wait.side_effect = subprocess.TimeoutExpired(cmd=["agy", "login"], timeout=1)
+    hanging_proc.poll.return_value = None
+    unauth_status = AgyCliStatus(
+        installed=True,
+        version="1.6.6",
+        executable_path="C:\\agy\\bin\\agy.exe",
+        authenticated=False,
+        account=None,
+        status="not_authenticated",
+        message="Belum login.",
+    )
+    try:
+        res_timeout = launch_agy_login(
+            timeout_seconds=1,
+            exe_resolver=lambda: "C:\\agy\\bin\\agy.exe",
+            status_fn=lambda: unauth_status,
+            popen_fn=lambda args, **kwargs: hanging_proc,
+        )
+        assert res_timeout.success is False
+        assert res_timeout.authenticated is False
+        assert "batas tunggu" in res_timeout.message
+    finally:
+        setup_svc._ACTIVE_AGY_LOGIN_PROC = None
 
 
 def test_check_requirement_status_specifiers() -> None:
@@ -128,6 +202,15 @@ dependencies = [
     names = {i.name for i in items}
     assert "Python" in names
     assert "Playwright" in names
+    assert "Antigravity CLI (agy)" in names
+
+    # Standalone/frozen mode omits dev-only .NET SDK check
+    (tmp_path / "desktop").mkdir()
+    with patch("sys.frozen", True, create=True):
+        frozen_items = scan_system_requirements(root_path=tmp_path)
+    frozen_names = {i.name for i in frozen_items}
+    assert "Antigravity CLI (agy)" in frozen_names
+    assert ".NET SDK" not in frozen_names
 
     py_item = next(i for i in items if i.name == "Python")
     assert py_item.min_version == ">=3.12"

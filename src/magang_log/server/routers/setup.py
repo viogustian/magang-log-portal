@@ -1,12 +1,11 @@
-"""SetupWizard API endpoints for Gemini validation, preset library, role prediction, workspace scanning, config persistence, and task scheduler."""
+"""SetupWizard API endpoints for Antigravity CLI (`agy`), presets, role prediction, workspace scanning, config persistence, and task scheduler."""
 
 from __future__ import annotations
 
 import logging
-import os
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -20,18 +19,20 @@ from ...settings import (
     ReviewSettings,
     RulesSettings,
     SourcesSettings,
-    find_repo_root,
     load_config,
     normalize_workdays,
 )
 from ...workprofile import WorkProfile, load_presets
 from ..services.setup_service import (
-    DEFAULT_MODEL,
+    AgyLoginResponse,
     FolderValidationResult,
     PredictProfileResponse,
     RequirementItem,
     WizardProgressState,
+    get_agy_models,
+    get_agy_status,
     inspect_scheduler_status,
+    launch_agy_login,
     load_wizard_progress,
     predict_work_profile,
     recheck_system_requirement,
@@ -42,8 +43,6 @@ from ..services.setup_service import (
     scan_workspace_repos,
     unregister_task_scheduler,
     validate_folder_paths,
-    verify_gemini_connection,
-    fetch_available_gemini_models,
 )
 
 logger = logging.getLogger(__name__)
@@ -51,40 +50,41 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/setup", tags=["setup"])
 
 
-class TestGeminiRequest(BaseModel):
-    """Request payload for Gemini API key validation."""
+class AgyStatusResponse(BaseModel):
+    """Response payload for Antigravity CLI (`agy`) status check."""
 
-    api_key: str = Field(..., description="Google AI Studio Gemini API Key")
+    installed: bool
+    version: str | None = None
+    executable_path: str | None = None
+    authenticated: bool
+    account: str | None = None
+    status: Literal["ready", "not_authenticated", "not_installed"]
+    message: str
+    install_command: str
 
 
-class TestGeminiResponse(BaseModel):
-    """Response payload for Gemini API key validation."""
-
-    valid: bool
-    model: str
-
-
-class GeminiModelItem(BaseModel):
-    """Available Gemini model item description."""
+class AgyModelItem(BaseModel):
+    """Available Antigravity CLI model item."""
 
     id: str
     display_name: str
     is_recommended: bool = False
 
 
-class GeminiModelsResponse(BaseModel):
-    """Response payload for available live Gemini models."""
+class AgyModelsResponse(BaseModel):
+    """Response payload for available `agy` CLI models."""
 
-    models: list[GeminiModelItem]
+    models: list[AgyModelItem]
     active_model: str
-    source: str
+    source: Literal["agy_cli", "fallback"]
 
 
 class PredictProfileRequest(BaseModel):
-    """Request payload for role prediction."""
+    """Request payload for role prediction via `agy` CLI."""
+
+    model_config = ConfigDict(extra="forbid")
 
     description: str = Field(..., description="Natural language description of internship tasks")
-    api_key: str | None = Field(default=None, description="Optional Google AI Studio Gemini API Key")
 
 
 class ScanReposRequest(BaseModel):
@@ -102,19 +102,6 @@ class DiscoveredRepoResponse(BaseModel):
     is_git: bool
 
 
-class SaveConfigLLMSettings(BaseModel):
-    """LLM configuration payload matching LLMSettings with optional api_key."""
-
-    model_config = ConfigDict(extra="ignore")
-
-    provider: str = "gemini"
-    model: str = "gemini-3.5-flash"
-    api_key: str | None = None
-    temperature: float = 0.2
-    max_input_tokens: int = 6000
-    daily_token_budget: int = 20000
-
-
 class SaveConfigRequest(BaseModel):
     """Unified configuration payload matching AppConfig schema."""
 
@@ -127,7 +114,7 @@ class SaveConfigRequest(BaseModel):
     portal: PortalSettings = Field(default_factory=PortalSettings)
     rules: RulesSettings = Field(default_factory=RulesSettings)
     review: ReviewSettings = Field(default_factory=ReviewSettings)
-    llm: SaveConfigLLMSettings = Field(default_factory=SaveConfigLLMSettings)
+    llm: LLMSettings = Field(default_factory=LLMSettings)
     sources: SourcesSettings = Field(default_factory=SourcesSettings)
     notify: NotifySettings = Field(default_factory=NotifySettings)
     retention_days: RetentionDaysSettings = Field(default_factory=RetentionDaysSettings)
@@ -201,13 +188,6 @@ class UnregisterSchedulerResponse(BaseModel):
     message: str
 
 
-class DeleteGeminiKeyResponse(BaseModel):
-    """Response payload after deleting stored Gemini API key."""
-
-    success: bool
-    message: str
-
-
 class RecheckRequirementRequest(BaseModel):
     """Request payload for single requirement re-evaluation."""
 
@@ -227,51 +207,44 @@ class SaveProgressResponse(BaseModel):
     saved_at: str
 
 
-@router.post(
-    "/test-gemini",
-    response_model=TestGeminiResponse,
-    summary="Validate Google AI Studio Gemini API key",
+@router.get(
+    "/agy-status",
+    response_model=AgyStatusResponse,
+    summary="Inspect local Antigravity CLI (`agy`) installation and authentication status",
 )
-def test_gemini(req: TestGeminiRequest) -> dict[str, Any]:
-    """Test connectivity and validation for Gemini API key."""
-    clean_key = req.api_key.strip()
-    if not clean_key:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="API key must not be empty.",
-        )
-
-    try:
-        result = verify_gemini_connection(clean_key, model=DEFAULT_MODEL)
-        return result
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(exc),
-        ) from exc
-    except RuntimeError as exc:
-        msg = str(exc)
-        if any(marker in msg for marker in ("HTTP 400", "HTTP 401", "HTTP 403", "not valid", "API key")):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=msg,
-            ) from exc
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=msg,
-        ) from exc
+def read_agy_status() -> AgyStatusResponse:
+    """Return installation, version, auth status, account, and remediation guidance for `agy`."""
+    st = get_agy_status()
+    return AgyStatusResponse(
+        installed=st.installed,
+        version=st.version,
+        executable_path=st.executable_path,
+        authenticated=st.authenticated,
+        account=st.account,
+        status=st.status,
+        message=st.message,
+        install_command=st.install_command,
+    )
 
 
 @router.get(
-    "/gemini-models",
-    response_model=GeminiModelsResponse,
-    summary="Fetch live available Gemini Flash models from Google AI Studio",
+    "/agy-models",
+    response_model=AgyModelsResponse,
+    summary="List available models from `agy models` (always prefixed with Auto)",
 )
-def get_gemini_models(
-    api_key: str | None = Query(default=None, description="Optional Google AI Studio API key"),
-) -> dict[str, Any]:
-    """Retrieve available active Gemini flash models for logbook drafting."""
-    return fetch_available_gemini_models(api_key=api_key)
+def read_agy_models() -> dict[str, Any]:
+    """Return models discovered from `agy models`, active configured model, and source."""
+    return get_agy_models()
+
+
+@router.post(
+    "/agy-login",
+    response_model=AgyLoginResponse,
+    summary="Launch interactive `agy login` process and return updated auth status",
+)
+def start_agy_login() -> AgyLoginResponse:
+    """Launch visible `agy login` process guarded against concurrent duplicate launches."""
+    return launch_agy_login()
 
 
 @router.get(
@@ -299,11 +272,7 @@ def get_presets() -> list[WorkProfile]:
 def predict_profile(req: PredictProfileRequest) -> PredictProfileResponse:
     """Predict WorkProfile from natural language description with fallback."""
     try:
-        return predict_work_profile(
-            description=req.description,
-            api_key=req.api_key,
-            model=DEFAULT_MODEL,
-        )
+        return predict_work_profile(description=req.description)
     except Exception as exc:  # noqa: BLE001
         logger.error("Unexpected error in predict_profile: %s", exc)
         raise HTTPException(
@@ -346,15 +315,6 @@ def scan_repos(req: ScanReposRequest) -> list[dict[str, Any]]:
 def save_config(req: SaveConfigRequest) -> dict[str, Any]:
     """Validate and atomically persist configuration to disk."""
     try:
-        # Build clean AppConfig
-        llm_clean = LLMSettings(
-            provider=req.llm.provider,
-            model=req.llm.model,
-            temperature=req.llm.temperature,
-            max_input_tokens=req.llm.max_input_tokens,
-            daily_token_budget=req.llm.daily_token_budget,
-        )
-
         cfg = AppConfig(
             timezone=req.timezone,
             workdays=req.workdays,
@@ -363,7 +323,7 @@ def save_config(req: SaveConfigRequest) -> dict[str, Any]:
             portal=req.portal,
             rules=req.rules,
             review=req.review,
-            llm=llm_clean,
+            llm=req.llm,
             sources=req.sources,
             notify=req.notify,
             retention_days=req.retention_days,
@@ -371,35 +331,6 @@ def save_config(req: SaveConfigRequest) -> dict[str, Any]:
 
         if req.work_profile is not None:
             cfg.sources.app.work_profile = req.work_profile
-
-        # Persist or delete GEMINI_API_KEY based on payload
-        clean_key = (req.llm.api_key or "").strip() if req.llm else ""
-        root = find_repo_root()
-        env_path = root / ".env"
-        if clean_key:
-            os.environ["GEMINI_API_KEY"] = clean_key
-            try:
-                existing_lines = []
-                if env_path.exists():
-                    existing_lines = [
-                        line for line in env_path.read_text(encoding="utf-8").splitlines()
-                        if not line.strip().startswith("GEMINI_API_KEY=")
-                    ]
-                existing_lines.append(f"GEMINI_API_KEY={clean_key}")
-                env_path.write_text("\n".join(existing_lines) + "\n", encoding="utf-8")
-            except Exception as env_exc:  # noqa: BLE001
-                logger.warning("Could not persist GEMINI_API_KEY to .env: %s", env_exc)
-        elif req.llm is not None and req.llm.api_key == "":
-            os.environ.pop("GEMINI_API_KEY", None)
-            try:
-                if env_path.exists():
-                    existing_lines = [
-                        line for line in env_path.read_text(encoding="utf-8").splitlines()
-                        if not line.strip().startswith("GEMINI_API_KEY=")
-                    ]
-                    env_path.write_text("\n".join(existing_lines) + "\n", encoding="utf-8")
-            except Exception as env_exc:  # noqa: BLE001
-                logger.warning("Could not clear GEMINI_API_KEY from .env: %s", env_exc)
 
         return save_app_configuration(cfg, target_path=req.config_path)
     except Exception as exc:  # noqa: BLE001
@@ -421,51 +352,13 @@ def get_config(
     """Retrieve full active application configuration."""
     try:
         cfg = load_config(path=Path(config_path) if config_path else None)
-        data = cfg.model_dump(mode="json")
-
-        # Attach persisted GEMINI_API_KEY if present in environment or .env
-        key = os.environ.get("GEMINI_API_KEY", "").strip()
-        if not key:
-            root = find_repo_root()
-            env_file = root / ".env"
-            if env_file.exists():
-                for line in env_file.read_text(encoding="utf-8").splitlines():
-                    if line.strip().startswith("GEMINI_API_KEY="):
-                        key = line.split("=", 1)[1].strip()
-                        break
-        if "llm" in data and isinstance(data["llm"], dict):
-            data["llm"]["api_key"] = key
-
-        return data
+        return cfg.model_dump(mode="json")
     except Exception as exc:  # noqa: BLE001
         logger.error("Failed to load active configuration: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to load configuration: {exc}",
         ) from exc
-
-
-@router.post(
-    "/delete-gemini-key",
-    response_model=DeleteGeminiKeyResponse,
-    summary="Delete stored Gemini API key from environment and .env",
-)
-def delete_gemini_key() -> dict[str, Any]:
-    """Delete GEMINI_API_KEY from runtime environment and local .env file."""
-    os.environ.pop("GEMINI_API_KEY", None)
-    try:
-        root = find_repo_root()
-        env_path = root / ".env"
-        if env_path.exists():
-            existing_lines = [
-                line for line in env_path.read_text(encoding="utf-8").splitlines()
-                if not line.strip().startswith("GEMINI_API_KEY=")
-            ]
-            env_path.write_text("\n".join(existing_lines) + "\n", encoding="utf-8")
-        return {"success": True, "message": "Kunci API Gemini berhasil dihapus."}
-    except Exception as exc:  # noqa: BLE001
-        logger.error("Failed to delete GEMINI_API_KEY: %s", exc)
-        return {"success": False, "message": f"Gagal menghapus kunci: {exc}"}
 
 
 @router.post(

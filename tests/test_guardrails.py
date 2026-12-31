@@ -137,3 +137,11 @@ def test_ast_guardrail_zero_hardcoded_password_or_otp_selectors() -> None:
                                 )
 
     assert violations == []
+
+
+def test_no_gemini_api_or_dangerous_skip_permissions_in_production_code() -> None:
+    """Guardrail statis: nol referensi GEMINI_API_KEY, GeminiModelClient, atau --dangerously-skip-permissions."""
+    assert _offenders(r"GEMINI_API_KEY") == []
+    assert _offenders(r"GeminiModelClient") == []
+    assert _offenders(r"--dangerously-skip-permissions") == []
+    assert _offenders(r"generativelanguage\.googleapis\.com") == []

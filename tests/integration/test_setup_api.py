@@ -1,14 +1,19 @@
 """Integration tests for SetupWizard API endpoints (/api/setup/*)."""
 
-import json
-import urllib.error
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
 
+from magang_log.drafter.agy_cli import (
+    AGY_INSTALL_COMMAND,
+    AUTO_MODEL_OPTION,
+    AgyCliStatus,
+    AgyModelsResult,
+)
 from magang_log.server.app import create_app
+from magang_log.server.services.setup_service import AgyLoginResponse
 from magang_log.workprofile import ApplicationConfig, WorkProfile
 
 
@@ -37,45 +42,103 @@ def test_get_presets_returns_bundled_roles(client: TestClient) -> None:
     assert "watch_folders" in first
 
 
-def test_test_gemini_empty_key_fails(client: TestClient) -> None:
-    response = client.post("/api/setup/test-gemini", json={"api_key": ""})
-    assert response.status_code == 400
-    assert "API key" in response.json()["detail"]
+def test_removed_gemini_endpoints_return_404(client: TestClient) -> None:
+    assert client.post("/api/setup/test-gemini", json={"api_key": "abc"}).status_code == 404
+    assert client.get("/api/setup/gemini-models").status_code == 404
+    assert client.post("/api/setup/delete-gemini-key").status_code == 404
 
 
-def test_test_gemini_valid_key(client: TestClient) -> None:
-    with patch("urllib.request.urlopen") as mock_urlopen:
-        mock_resp = MagicMock()
-        mock_resp.read.return_value = b'{"candidates": [{"content": {"parts": [{"text": "ok"}]}}]}'
-        mock_urlopen.return_value.__enter__.return_value = mock_resp
-
-        response = client.post("/api/setup/test-gemini", json={"api_key": "valid-api-key"})
-        assert response.status_code == 200
-        assert response.json() == {"valid": True, "model": "gemini-3.5-flash"}
-
-
-def test_test_gemini_invalid_key_http_400(client: TestClient) -> None:
-    err = urllib.error.HTTPError(
-        url="https://generativelanguage.googleapis.com",
-        code=400,
-        msg="Bad Request",
-        hdrs={},  # type: ignore[arg-type]
-        fp=MagicMock(read=lambda: b'{"error": {"message": "API key not valid"}}'),
+def test_get_agy_status_endpoint(client: TestClient) -> None:
+    fake_status = AgyCliStatus(
+        installed=True,
+        version="1.6.6",
+        executable_path="C:\\agy\\bin\\agy.exe",
+        authenticated=True,
+        account="intern@example.com",
+        status="ready",
+        message="Antigravity CLI v1.6.6 siap digunakan sebagai intern@example.com.",
     )
-    with patch("urllib.request.urlopen", side_effect=err):
-        response = client.post("/api/setup/test-gemini", json={"api_key": "invalid-key"})
-        assert response.status_code == 400
-        assert "API key not valid" in response.json()["detail"]
+    with patch("magang_log.server.routers.setup.get_agy_status", return_value=fake_status):
+        response = client.get("/api/setup/agy-status")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data == {
+        "installed": True,
+        "version": "1.6.6",
+        "executable_path": "C:\\agy\\bin\\agy.exe",
+        "authenticated": True,
+        "account": "intern@example.com",
+        "status": "ready",
+        "message": "Antigravity CLI v1.6.6 siap digunakan sebagai intern@example.com.",
+        "install_command": AGY_INSTALL_COMMAND,
+    }
 
 
-def test_test_gemini_network_failure_http_502(client: TestClient) -> None:
-    with patch("urllib.request.urlopen", side_effect=OSError("Network unreachable")):
-        response = client.post("/api/setup/test-gemini", json={"api_key": "any-key"})
-        assert response.status_code == 502
-        assert "Network unreachable" in response.json()["detail"]
+def test_get_agy_models_endpoint(client: TestClient) -> None:
+    fake_models = {
+        "models": [
+            {
+                "id": AUTO_MODEL_OPTION.id,
+                "display_name": AUTO_MODEL_OPTION.display_name,
+                "is_recommended": True,
+            },
+            {
+                "id": "gemini-4-neon-high",
+                "display_name": "Gemini Neon (High)",
+                "is_recommended": False,
+            },
+        ],
+        "active_model": "",
+        "source": "agy_cli",
+    }
+    with patch("magang_log.server.routers.setup.get_agy_models", return_value=fake_models):
+        response = client.get("/api/setup/agy-models")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["source"] == "agy_cli"
+    assert data["active_model"] == ""
+    assert data["models"][0]["id"] == ""
+    assert data["models"][0]["is_recommended"] is True
+    assert data["models"][1]["id"] == "gemini-4-neon-high"
 
 
-def test_predict_profile_gemini_success(client: TestClient) -> None:
+def test_get_agy_models_fallback_structure(client: TestClient) -> None:
+    with patch(
+        "magang_log.server.services.setup_service.list_agy_models",
+        return_value=AgyModelsResult(models=[AUTO_MODEL_OPTION], source="fallback"),
+    ):
+        response = client.get("/api/setup/agy-models")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["source"] == "fallback"
+    assert data["models"] == [
+        {"id": "", "display_name": "Auto (Default agy CLI)", "is_recommended": True}
+    ]
+
+
+def test_post_agy_login_endpoint(client: TestClient) -> None:
+    fake_resp = AgyLoginResponse(
+        success=True,
+        authenticated=True,
+        account="intern@example.com",
+        message="Antigravity CLI siap digunakan.",
+    )
+    with patch("magang_log.server.routers.setup.launch_agy_login", return_value=fake_resp):
+        response = client.post("/api/setup/agy-login")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "success": True,
+        "authenticated": True,
+        "account": "intern@example.com",
+        "message": "Antigravity CLI siap digunakan.",
+    }
+
+
+def test_predict_profile_agy_success(client: TestClient) -> None:
     mock_profile = WorkProfile(
         profile_name="DevOps Engineer",
         natural_description="Managing Kubernetes clusters and CI/CD pipelines.",
@@ -90,35 +153,40 @@ def test_predict_profile_gemini_success(client: TestClient) -> None:
     )
 
     with patch(
-        "magang_log.server.services.setup_service.call_gemini_for_profile",
+        "magang_log.server.services.setup_service.call_agy_for_profile",
         return_value=mock_profile,
     ):
         response = client.post(
             "/api/setup/predict-profile",
-            json={
-                "description": "Mengelola deployment cluster kubernetes dan docker container",
-                "api_key": "valid-key",
-            },
+            json={"description": "Mengelola deployment cluster kubernetes dan docker container"},
         )
         assert response.status_code == 200
         data = response.json()
-        assert data["source"] == "gemini"
+        assert data["source"] == "agy"
         assert data["profile"]["profile_name"] == "DevOps Engineer"
         assert len(data["profile"]["applications"]) == 1
 
 
 def test_predict_profile_fallback_to_preset(client: TestClient) -> None:
-    response = client.post(
-        "/api/setup/predict-profile",
-        json={
-            "description": "Membuat antarmuka visual prototipe dan wireframe di Figma",
-            "api_key": None,
-        },
-    )
+    with patch(
+        "magang_log.server.services.setup_service.call_agy_for_profile",
+        side_effect=RuntimeError("agy unavailable"),
+    ):
+        response = client.post(
+            "/api/setup/predict-profile",
+            json={"description": "Membuat antarmuka visual prototipe dan wireframe di Figma"},
+        )
     assert response.status_code == 200
     data = response.json()
     assert data["source"] == "preset_fallback"
     assert data["profile"]["profile_name"] == "UI/UX Designer"
+
+    # Reject legacy api_key field strictly
+    bad_resp = client.post(
+        "/api/setup/predict-profile",
+        json={"description": "UI design", "api_key": "legacy-key"},
+    )
+    assert bad_resp.status_code == 422
 
 
 def test_scan_repos_endpoint(client: TestClient, tmp_path: Path) -> None:
@@ -173,18 +241,17 @@ def test_save_config_endpoint_success(
     assert "Asia/Makassar" in saved_text
 
 
-def test_save_config_endpoint_with_gemini_api_key(
-    client: TestClient, tmp_path: Path, monkeypatch
+def test_save_config_endpoint_persists_clean_agy_llm_and_rejects_api_key(
+    client: TestClient, tmp_path: Path
 ) -> None:
     target_config = tmp_path / "config.yaml"
-    monkeypatch.setattr("magang_log.server.routers.setup.find_repo_root", lambda: tmp_path)
 
     payload = {
         "timezone": "Asia/Jakarta",
         "llm": {
-            "provider": "gemini",
-            "model": "gemini-2.5-flash",
-            "api_key": "AIzaSySecretApiKey123",
+            "provider": "agy",
+            "model": "gemini-4-neon-high",
+            "timeout_seconds": 150,
         },
         "config_path": str(target_config),
     }
@@ -193,10 +260,33 @@ def test_save_config_endpoint_with_gemini_api_key(
     assert response.status_code == 200
     assert response.json()["success"] is True
     assert target_config.exists()
+    saved_text = target_config.read_text(encoding="utf-8")
+    assert "provider: agy" in saved_text
+    assert "gemini-4-neon-high" in saved_text
+    assert "timeout_seconds: 150" in saved_text
+    assert "api_key" not in saved_text
+    assert not (tmp_path / ".env").exists()
 
-    env_file = tmp_path / ".env"
-    assert env_file.exists()
-    assert "GEMINI_API_KEY=AIzaSySecretApiKey123" in env_file.read_text(encoding="utf-8")
+    # Passing legacy api_key must be rejected strictly
+    bad_response = client.post(
+        "/api/setup/save",
+        json={
+            "timezone": "Asia/Jakarta",
+            "llm": {"provider": "agy", "model": "", "api_key": "AIzaSySecret"},
+            "config_path": str(target_config),
+        },
+    )
+    assert bad_response.status_code == 422
+
+    # GET /api/setup/config never returns api_key
+    get_res = client.get(f"/api/setup/config?config_path={target_config}")
+    assert get_res.status_code == 200
+    llm_data = get_res.json()["llm"]
+    assert llm_data["provider"] == "agy"
+    assert llm_data["model"] == "gemini-4-neon-high"
+    assert llm_data["timeout_seconds"] == 150
+    assert "api_key" not in llm_data
+    assert "temperature" not in llm_data
 
 
 def test_save_config_endpoint_validation_error(
@@ -262,6 +352,7 @@ def test_get_requirements_scanning_and_payload_structure(client: TestClient) -> 
     req_names = [item["name"] for item in data]
     assert "Python" in req_names
     assert "Playwright" in req_names
+    assert "Antigravity CLI (agy)" in req_names
 
     for item in data:
         assert "name" in item
@@ -532,69 +623,5 @@ def test_register_scheduler_dual_times_and_validation(client: TestClient) -> Non
     }
     res_invalid = client.post("/api/setup/register-scheduler", json=invalid_payload)
     assert res_invalid.status_code in (400, 422)
-
-
-def test_get_gemini_models_fallback_without_key(client: TestClient) -> None:
-    res = client.get("/api/setup/gemini-models")
-    assert res.status_code == 200
-    data = res.json()
-    assert "models" in data
-    assert len(data["models"]) > 0
-    assert any(m["id"] == "gemini-3.5-flash" for m in data["models"])
-    assert data["source"] in ("fallback_offline", "fallback_error", "google_api")
-
-
-def test_get_gemini_models_with_mocked_google_api(client: TestClient) -> None:
-    mock_google_response = {
-        "models": [
-            {
-                "name": "models/gemini-3.5-flash",
-                "displayName": "Gemini 3.5 Flash",
-                "supportedGenerationMethods": ["generateContent"],
-            },
-            {
-                "name": "models/gemini-3.8-flash",
-                "displayName": "Gemini 3.8 Flash",
-                "supportedGenerationMethods": ["generateContent"],
-            },
-            {
-                "name": "models/gemini-2.5-flash",
-                "displayName": "Gemini 2.5 Flash (Deprecated)",
-                "supportedGenerationMethods": ["generateContent"],
-            },
-            {
-                "name": "models/gemini-3.5-flash-tts",
-                "displayName": "Gemini TTS",
-                "supportedGenerationMethods": ["generateContent"],
-            },
-        ]
-    }
-
-    with patch("urllib.request.urlopen") as mock_urlopen:
-        mock_resp = MagicMock()
-        mock_resp.read.return_value = json.dumps(mock_google_response).encode("utf-8")
-        mock_urlopen.return_value.__enter__.return_value = mock_resp
-
-        res = client.get("/api/setup/gemini-models?api_key=mock-key")
-        assert res.status_code == 200
-        data = res.json()
-        assert data["source"] == "google_api"
-        model_ids = [m["id"] for m in data["models"]]
-        # gemini-3.5-flash and gemini-3.8-flash must be included
-        assert "gemini-3.5-flash" in model_ids
-        assert "gemini-3.8-flash" in model_ids
-        # deprecated models and tts models must be excluded
-        assert "gemini-2.5-flash" not in model_ids
-        assert "gemini-3.5-flash-tts" not in model_ids
-        rec_model = next(m for m in data["models"] if m["id"] == "gemini-3.5-flash")
-        assert rec_model["is_recommended"] is True
-
-
-def test_delete_gemini_key_endpoint(client: TestClient) -> None:
-    res = client.post("/api/setup/delete-gemini-key")
-    assert res.status_code == 200
-    data = res.json()
-    assert data["success"] is True
-    assert "message" in data
 
 

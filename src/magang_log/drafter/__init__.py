@@ -1,4 +1,4 @@
-"""Paket drafter logbook AI: skema LogEntryDraft, protokol ModelClient, dan EvidenceDrafter."""
+"""Paket drafter logbook AI: skema LogEntryDraft, protokol ModelClient, AgyCliModelClient, dan EvidenceDrafter."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from .agy_cli import (
     list_agy_models,
     resolve_agy_executable,
 )
-from .client import FakeModelClient, GeminiModelClient, ModelClient
+from .client import FakeModelClient, ModelClient
 from .engine import EvidenceDrafter
 from .models import LogEntryDraft
 from .prompts import find_project_root, load_prompt_template
@@ -42,7 +42,6 @@ __all__ = [
     "DraftingStageResult",
     "EvidenceDrafter",
     "FakeModelClient",
-    "GeminiModelClient",
     "LogEntryDraft",
     "ModelClient",
     "SubprocessResult",
