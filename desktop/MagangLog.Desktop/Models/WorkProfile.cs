@@ -71,9 +71,6 @@ public class PredictProfileRequest
 {
     [JsonPropertyName("description")]
     public string Description { get; set; } = string.Empty;
-
-    [JsonPropertyName("api_key")]
-    public string ApiKey { get; set; } = string.Empty;
 }
 
 /// <summary>
@@ -82,7 +79,7 @@ public class PredictProfileRequest
 public class PredictProfileResponse
 {
     [JsonPropertyName("source")]
-    public string Source { get; set; } = "gemini"; // "gemini" | "preset_fallback"
+    public string Source { get; set; } = "agy"; // "agy" | "preset_fallback"
 
     [JsonPropertyName("profile")]
     public WorkProfile Profile { get; set; } = new();

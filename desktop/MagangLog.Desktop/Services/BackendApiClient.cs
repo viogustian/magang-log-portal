@@ -95,13 +95,11 @@ public class BackendApiClient
     /// </summary>
     public virtual async Task<PredictProfileResponse?> PredictProfileAsync(
         string description,
-        string apiKey = "",
         CancellationToken cancellationToken = default)
     {
         var req = new PredictProfileRequest
         {
-            Description = description,
-            ApiKey = apiKey
+            Description = description
         };
         var jsonPayload = JsonSerializer.Serialize(req, JsonOptions);
         var content = new StringContent(jsonPayload, Encoding.UTF8, "application/json");

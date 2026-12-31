@@ -1,13 +1,13 @@
-using System.Drawing;
-using System.Windows.Forms;
 using MagangLog.Desktop.Models;
 using MagangLog.Desktop.Services;
+using MagangLog.Desktop.Theme;
 
 namespace MagangLog.Desktop.Controls;
 
 /// <summary>
 /// Panel for Step 3 of the onboarding wizard allowing interns to describe their role,
-/// predict application detection keywords with AI, select offline presets, and review keywords.
+/// predict application detection keywords via Antigravity CLI (agy), select offline presets,
+/// and review keywords.
 /// </summary>
 public class JobRolePanel : Panel
 {
@@ -23,6 +23,7 @@ public class JobRolePanel : Panel
     private bool _isErrorBanner = false;
 
     public KeywordListPanel KeywordPanel => _keywordPanel;
+    public Button PredictButton => _btnPredict;
 
     public string Description
     {
@@ -37,7 +38,6 @@ public class JobRolePanel : Panel
     public bool IsBannerVisible => _pnlBanner.Visible;
     public string WarningBannerText => _lblBanner.Text;
     public int PresetCount => _presets.Count;
-    public Func<string>? ApiKeyProvider { get; set; }
 
     public event EventHandler? GateStateChanged;
 
@@ -46,84 +46,97 @@ public class JobRolePanel : Panel
         _apiClient = apiClient ?? new BackendApiClient();
 
         Dock = DockStyle.Fill;
-        BackColor = Color.White;
-        Padding = new Padding(8);
+        BackColor = AppTheme.Canvas;
+        Padding = new Padding(0, AppTheme.SpaceXs, 0, 0);
 
         // --- Top Prompt Section ---
         var promptPanel = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 110,
-            Padding = new Padding(0, 0, 0, 6)
+            Height = 122,
+            BackColor = AppTheme.Canvas,
+            Padding = new Padding(0, 0, 0, AppTheme.SpaceSm)
         };
 
         var lblPrompt = new Label
         {
             Text = "Kamu bekerja sebagai apa? Ceritakan singkat kegiatan harianmu:",
             Dock = DockStyle.Top,
-            Height = 22,
-            Font = new Font(Font.FontFamily, 9.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(30, 41, 59)
+            Height = 24,
+            Font = AppTheme.CardTitle,
+            ForeColor = AppTheme.InkPrimary,
+            UseMnemonic = false
         };
 
         _txtDescription = new TextBox
         {
             Dock = DockStyle.Top,
             Multiline = true,
-            Height = 52,
+            AcceptsReturn = true,
+            Height = 56,
             ScrollBars = ScrollBars.Vertical,
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Regular),
-            PlaceholderText = "Contoh: Saya mengerjakan frontend web dengan React & VS Code, membuat desain di Figma, dan push commit ke Git..."
+            Font = AppTheme.Body,
+            BackColor = AppTheme.Surface,
+            ForeColor = AppTheme.InkPrimary,
+            PlaceholderText = "Contoh: Saya mengerjakan frontend web dengan React dan VS Code, membuat desain di Figma, dan push commit ke Git...",
+            AccessibleName = "Deskripsi kegiatan kerja harian"
         };
         _txtDescription.TextChanged += (_, _) => GateStateChanged?.Invoke(this, EventArgs.Empty);
 
-        // Action Row below description
-        var actionRow = new Panel
+        var actionRow = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 34,
-            Padding = new Padding(0, 4, 0, 0)
+            Height = 38,
+            ColumnCount = 3,
+            RowCount = 1,
+            BackColor = AppTheme.Canvas,
+            Margin = Padding.Empty,
+            Padding = new Padding(0, AppTheme.SpaceXs, 0, 0)
         };
+        actionRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        actionRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        actionRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 
         _btnPredict = new Button
         {
-            Text = "✨ Prediksi Kata Kunci",
-            Dock = DockStyle.Left,
-            Width = 175,
-            Height = 30,
-            BackColor = Color.FromArgb(37, 99, 235),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Bold),
-            Cursor = Cursors.Hand
+            Text = "Prediksi Kata Kunci (agy)",
+            Width = 186,
+            Height = 32,
+            Margin = new Padding(0, 0, AppTheme.SpaceSm, 0),
+            AccessibleName = "Prediksi kata kunci menggunakan Antigravity CLI"
         };
-        _btnPredict.FlatAppearance.BorderSize = 0;
+        AppTheme.StylePrimaryButton(_btnPredict);
         _btnPredict.Click += async (_, _) => await PredictKeywordsAsync();
 
         var lblOr = new Label
         {
             Text = "atau",
-            Dock = DockStyle.Left,
-            Width = 40,
-            TextAlign = ContentAlignment.MiddleCenter,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(100, 116, 139)
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 0, AppTheme.SpaceSm, 0),
+            Font = AppTheme.Caption,
+            ForeColor = AppTheme.InkMuted,
+            UseMnemonic = false
         };
 
         _cboPresets = new ComboBox
         {
             Dock = DockStyle.Left,
-            Width = 200,
+            Width = 220,
             DropDownStyle = ComboBoxStyle.DropDownList,
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Regular)
+            Font = AppTheme.BodyCompact,
+            BackColor = AppTheme.Surface,
+            ForeColor = AppTheme.InkPrimary,
+            Margin = new Padding(0, 3, 0, 3),
+            AccessibleName = "Pilih preset peran kerja standar"
         };
         _cboPresets.Items.Add("Pilih Preset Standar...");
         _cboPresets.SelectedIndex = 0;
         _cboPresets.SelectedIndexChanged += (_, _) => HandlePresetSelectionChanged();
 
-        actionRow.Controls.Add(_cboPresets);
-        actionRow.Controls.Add(lblOr);
-        actionRow.Controls.Add(_btnPredict);
+        actionRow.Controls.Add(_btnPredict, 0, 0);
+        actionRow.Controls.Add(lblOr, 1, 0);
+        actionRow.Controls.Add(_cboPresets, 2, 0);
 
         promptPanel.Controls.Add(actionRow);
         promptPanel.Controls.Add(_txtDescription);
@@ -133,18 +146,23 @@ public class JobRolePanel : Panel
         _pnlBanner = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 36,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(0, 34),
             Visible = false,
-            BackColor = Color.FromArgb(254, 242, 242), // light red/amber
-            Padding = new Padding(10, 8, 10, 8)
+            BackColor = AppTheme.Danger.Background,
+            BorderStyle = BorderStyle.FixedSingle,
+            Padding = new Padding(AppTheme.SpaceMd, AppTheme.SpaceSm, AppTheme.SpaceMd, AppTheme.SpaceSm)
         };
 
         _lblBanner = new Label
         {
-            Dock = DockStyle.Fill,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(153, 27, 27),
-            TextAlign = ContentAlignment.MiddleLeft
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            Font = AppTheme.CaptionBold,
+            ForeColor = AppTheme.Danger.Ink,
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false
         };
         _pnlBanner.Controls.Add(_lblBanner);
 
@@ -153,15 +171,18 @@ public class JobRolePanel : Panel
         {
             Dock = DockStyle.Top,
             Height = 28,
-            Padding = new Padding(0, 4, 0, 4)
+            BackColor = AppTheme.Canvas,
+            Padding = new Padding(0, AppTheme.SpaceXs, 0, AppTheme.SpaceXs)
         };
 
         var lblInfo = new Label
         {
-            Text = "ℹ️ Kata kunci ini dicocokkan dengan proses Windows aktif dan judul jendela aplikasi untuk menangkap bukti kegiatan.",
+            Text = "Kata kunci ini dicocokkan dengan proses Windows aktif dan judul jendela aplikasi untuk menangkap bukti kegiatan.",
             Dock = DockStyle.Fill,
-            Font = new Font(Font.FontFamily, 8f, FontStyle.Italic),
-            ForeColor = Color.FromArgb(100, 116, 139)
+            Font = AppTheme.Caption,
+            ForeColor = AppTheme.InkMuted,
+            AutoEllipsis = true,
+            UseMnemonic = false
         };
         infoPanel.Controls.Add(lblInfo);
 
@@ -172,7 +193,6 @@ public class JobRolePanel : Panel
         };
         _keywordPanel.KeywordsChanged += (_, _) => GateStateChanged?.Invoke(this, EventArgs.Empty);
 
-        // Assemble controls (Dock order: bottom-first or standard top-down)
         Controls.Add(_keywordPanel);
         Controls.Add(infoPanel);
         Controls.Add(_pnlBanner);
@@ -180,47 +200,50 @@ public class JobRolePanel : Panel
     }
 
     /// <summary>
-    /// Calls the backend AI prediction service or handles errors gracefully by falling back to manual entry.
+    /// Calls the backend Antigravity CLI prediction service or handles errors gracefully by falling back to manual entry.
     /// </summary>
     public async Task PredictKeywordsAsync()
     {
         var desc = Description;
         if (string.IsNullOrWhiteSpace(desc))
         {
-            ShowBanner("Silakan tuliskan deskripsi kegiatan harian Anda terlebih dahulu.", isError: true);
+            ShowBanner("Silakan tuliskan deskripsi kegiatan harian Anda terlebih dahulu.", AppTheme.Danger, isError: true);
             return;
         }
 
         _btnPredict.Enabled = false;
         var originalText = _btnPredict.Text;
-        _btnPredict.Text = "⏳ Memprediksi...";
+        _btnPredict.Text = "Memprediksi...";
 
         try
         {
-            var apiKey = ApiKeyProvider?.Invoke() ?? "";
-            var result = await _apiClient.PredictProfileAsync(desc, apiKey);
+            var result = await _apiClient.PredictProfileAsync(desc);
             if (result != null && result.Profile != null)
             {
                 var keywords = result.Profile.ExtractKeywords();
                 _keywordPanel.SetProfile(result.Profile.ProfileName, keywords);
 
-                if (result.Source == "gemini")
+                if (string.Equals(result.Source, "agy", StringComparison.OrdinalIgnoreCase))
                 {
-                    ShowBanner("✅ Kata kunci berhasil diprediksi oleh Gemini AI.", isError: false);
+                    ShowBanner("Kata kunci berhasil diprediksi oleh Antigravity CLI (agy).", AppTheme.Success, isError: false);
+                }
+                else if (string.Equals(result.Source, "preset_fallback", StringComparison.OrdinalIgnoreCase))
+                {
+                    ShowBanner("Mode offline: kata kunci diisi dari preset terdekat.", AppTheme.Warning, isError: false);
                 }
                 else
                 {
-                    ShowBanner("ℹ️ Mode offline: kata kunci diisi dari preset terdekat.", isError: false);
+                    ShowBanner($"Kata kunci dimuat dari sumber '{result.Source}'.", AppTheme.Info, isError: false);
                 }
             }
             else
             {
-                ShowBanner("⚠️ Gagal melakukan prediksi AI (offline/server tidak merespons). Anda dapat memilih preset atau menambah kata kunci manual.", isError: true);
+                ShowBanner("Gagal melakukan prediksi (offline atau server tidak merespons). Anda dapat memilih preset atau menambah kata kunci manual.", AppTheme.Danger, isError: true);
             }
         }
         catch (Exception ex)
         {
-            ShowBanner($"⚠️ Gagal menghubungi layanan AI: {ex.Message}. Silakan gunakan preset atau input manual.", isError: true);
+            ShowBanner($"Gagal menghubungi layanan prediksi: {ex.Message}. Silakan gunakan preset atau input manual.", AppTheme.Danger, isError: true);
         }
         finally
         {
@@ -287,20 +310,12 @@ public class JobRolePanel : Panel
         }
     }
 
-    private void ShowBanner(string message, bool isError)
+    private void ShowBanner(string message, StatusColorPair palette, bool isError)
     {
         _isErrorBanner = isError;
         _lblBanner.Text = message;
-        if (isError)
-        {
-            _pnlBanner.BackColor = Color.FromArgb(254, 242, 242);
-            _lblBanner.ForeColor = Color.FromArgb(153, 27, 27);
-        }
-        else
-        {
-            _pnlBanner.BackColor = Color.FromArgb(240, 253, 244);
-            _lblBanner.ForeColor = Color.FromArgb(22, 101, 52);
-        }
+        _pnlBanner.BackColor = palette.Background;
+        _lblBanner.ForeColor = palette.Ink;
         _pnlBanner.Visible = true;
     }
 

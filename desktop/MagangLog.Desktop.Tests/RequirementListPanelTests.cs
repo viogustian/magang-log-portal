@@ -79,14 +79,27 @@ public class RequirementListPanelTests
 
             Assert.True(panel.AllRequirementsSatisfied);
 
-            // Initially empty API key blocks the gate
-            dialog.GeminiApiKey = string.Empty;
+            // Initially unready agy CLI blocks the gate
+            dialog.AgyCard.ApplyStatus(new AgyStatusResponse
+            {
+                Installed = true,
+                Authenticated = false,
+                Version = "1.6.6",
+                Status = "not_authenticated"
+            });
             dialog.EvaluateGateState();
             Assert.False(dialog.NextButton.Enabled);
-            Assert.Contains("api key", dialog.StatusLabel.Text.ToLower());
+            Assert.Contains("antigravity cli", dialog.StatusLabel.Text.ToLower());
 
-            // Providing Gemini API Key enables the gate
-            dialog.GeminiApiKey = "AIzaSyValidTestKey";
+            // Ready agy CLI enables the gate
+            dialog.AgyCard.ApplyStatus(new AgyStatusResponse
+            {
+                Installed = true,
+                Authenticated = true,
+                Version = "1.6.6",
+                Account = "intern@example.com",
+                Status = "ready"
+            });
             dialog.EvaluateGateState();
             Assert.True(dialog.NextButton.Enabled);
             Assert.Contains("siap", dialog.StatusLabel.Text.ToLower());
@@ -157,7 +170,14 @@ public class RequirementListPanelTests
 
             var client = new BackendApiClient(new HttpClient(handler));
             using var dialog = new SetupWizardDialog(client);
-            dialog.GeminiApiKey = "AIzaSyValidTestKey";
+            dialog.AgyCard.ApplyStatus(new AgyStatusResponse
+            {
+                Installed = true,
+                Authenticated = true,
+                Version = "1.6.6",
+                Account = "intern@example.com",
+                Status = "ready"
+            });
             var panel = dialog.RequirementPanel;
 
             await panel.LoadRequirementsAsync();

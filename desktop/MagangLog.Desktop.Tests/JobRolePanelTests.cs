@@ -35,7 +35,7 @@ public class JobRolePanelTests
         {
             var cannedJson = """
             {
-                "source": "gemini",
+                "source": "agy",
                 "profile": {
                     "profile_name": "Software Engineer",
                     "natural_description": "Coding in C# and TypeScript",
@@ -66,6 +66,45 @@ public class JobRolePanelTests
             Assert.Contains("Code.exe", panel.KeywordPanel.Keywords);
             Assert.True(panel.HasValidProfile);
             Assert.False(panel.IsWarningBannerVisible);
+            Assert.True(panel.IsBannerVisible);
+            Assert.Contains("Antigravity CLI (agy)", panel.WarningBannerText);
+            Assert.DoesNotContain("\u2728", panel.PredictButton.Text);
+
+            panel.Dispose();
+        });
+    }
+
+    [Fact]
+    public async Task PredictKeywordsAsync_PresetFallback_ShowsOfflineInfoBanner()
+    {
+        await RunStaAsync(async () =>
+        {
+            var cannedJson = """
+            {
+                "source": "preset_fallback",
+                "profile": {
+                    "profile_name": "General Intern",
+                    "natural_description": "General tasks",
+                    "applications": [
+                        {
+                            "name": "Browser",
+                            "process_names": ["chrome.exe"],
+                            "file_extensions": []
+                        }
+                    ]
+                }
+            }
+            """;
+
+            var handler = new MockHttpMessageHandler(cannedJson);
+            var panel = new JobRolePanel(new BackendApiClient(new HttpClient(handler)));
+            panel.Description = "Daily office work";
+
+            await panel.PredictKeywordsAsync();
+
+            Assert.True(panel.IsBannerVisible);
+            Assert.False(panel.IsWarningBannerVisible);
+            Assert.Contains("offline", panel.WarningBannerText.ToLower());
 
             panel.Dispose();
         });

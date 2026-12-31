@@ -1,6 +1,5 @@
-using System.Drawing;
-using System.Windows.Forms;
 using MagangLog.Desktop.Models;
+using MagangLog.Desktop.Theme;
 
 namespace MagangLog.Desktop.Controls;
 
@@ -13,6 +12,9 @@ public class GitFrequencyPanel : Panel
     private readonly RadioButton _rdoSering;
     private readonly RadioButton _rdoJarang;
     private readonly RadioButton _rdoTidakSamaSekali;
+    private readonly Panel _cardSering;
+    private readonly Panel _cardJarang;
+    private readonly Panel _cardTidak;
     private bool _isUpdatingRadio = false;
 
     private readonly Panel _pnlBrowserConsent;
@@ -71,99 +73,114 @@ public class GitFrequencyPanel : Panel
     public GitFrequencyPanel()
     {
         Dock = DockStyle.Fill;
-        BackColor = Color.White;
-        Padding = new Padding(8);
+        BackColor = AppTheme.Canvas;
+        Padding = new Padding(0, AppTheme.SpaceXs, 0, 0);
         AutoScroll = true;
 
-        // Top prompt label
         var lblTitle = new Label
         {
             Text = "Seberapa sering Anda menggunakan Git dalam pekerjaan magang?",
             Dock = DockStyle.Top,
-            Height = 24,
-            Font = new Font(Font.FontFamily, 9.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(30, 41, 59)
+            Height = 26,
+            Font = AppTheme.CardTitle,
+            ForeColor = AppTheme.InkPrimary,
+            UseMnemonic = false
         };
 
-        // Radio options container
         var optionsPanel = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 175,
-            Padding = new Padding(4, 4, 4, 8)
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            BackColor = AppTheme.Canvas,
+            Padding = new Padding(0, AppTheme.SpaceXs, 0, AppTheme.SpaceSm)
         };
 
-        var seringCard = CreateOptionCard(
+        _cardTidak = CreateOptionCard(
+            out _rdoTidakSamaSekali,
+            "Tidak sama sekali",
+            "Fokus pada aktivitas aplikasi desktop dan riwayat peramban pada domain kerja yang diizinkan. Git dinonaktifkan.");
+        _rdoTidakSamaSekali.CheckedChanged += (_, _) =>
+        {
+            if (_rdoTidakSamaSekali.Checked) SelectFrequency(_rdoTidakSamaSekali);
+        };
+
+        _cardJarang = CreateOptionCard(
+            out _rdoJarang,
+            "Jarang (sesekali saja)",
+            "Kombinasi commit Git, aktivitas aplikasi desktop, dan riwayat peramban pada domain kerja yang diizinkan.");
+        _rdoJarang.CheckedChanged += (_, _) =>
+        {
+            if (_rdoJarang.Checked) SelectFrequency(_rdoJarang);
+        };
+
+        _cardSering = CreateOptionCard(
             out _rdoSering,
-            "Sering — hampir tiap hari push/commit",
-            "Git menjadi sumber bukti utama. Aktivitas aplikasi aktif. Riwayat browser dinonaktifkan.",
-            0);
+            "Sering (hampir tiap hari push/commit)",
+            "Git menjadi sumber bukti utama. Aktivitas aplikasi aktif. Riwayat browser dinonaktifkan.");
         _rdoSering.Checked = true;
         _rdoSering.CheckedChanged += (_, _) =>
         {
             if (_rdoSering.Checked) SelectFrequency(_rdoSering);
         };
 
-        var jarangCard = CreateOptionCard(
-            out _rdoJarang,
-            "Jarang — sesekali saja",
-            "Kombinasi commit Git, aktivitas aplikasi desktop, dan riwayat peramban pada domain kerja yang diizinkan.",
-            56);
-        _rdoJarang.CheckedChanged += (_, _) =>
-        {
-            if (_rdoJarang.Checked) SelectFrequency(_rdoJarang);
-        };
-
-        var tidakCard = CreateOptionCard(
-            out _rdoTidakSamaSekali,
-            "Tidak sama sekali",
-            "Fokus pada aktivitas aplikasi desktop dan riwayat peramban pada domain kerja yang diizinkan. Git dinonaktifkan.",
-            112);
-        _rdoTidakSamaSekali.CheckedChanged += (_, _) =>
-        {
-            if (_rdoTidakSamaSekali.Checked) SelectFrequency(_rdoTidakSamaSekali);
-        };
-
-        optionsPanel.Controls.Add(tidakCard);
-        optionsPanel.Controls.Add(jarangCard);
-        optionsPanel.Controls.Add(seringCard);
+        // Dock.Top stacks bottom-most first visually when added in order, so add bottom -> top
+        optionsPanel.Controls.Add(_cardTidak);
+        optionsPanel.Controls.Add(new Panel { Dock = DockStyle.Top, Height = AppTheme.SpaceSm, BackColor = AppTheme.Canvas });
+        optionsPanel.Controls.Add(_cardJarang);
+        optionsPanel.Controls.Add(new Panel { Dock = DockStyle.Top, Height = AppTheme.SpaceSm, BackColor = AppTheme.Canvas });
+        optionsPanel.Controls.Add(_cardSering);
 
         // --- Privacy Consent Section ---
-        var consentGroup = new GroupBox
+        var consentCard = new Panel
         {
-            Text = "Persetujuan Privasi & Keamanan Data Lokal",
             Dock = DockStyle.Top,
-            Height = 180,
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(30, 41, 59),
-            Padding = new Padding(12, 10, 12, 10)
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(AppTheme.SpaceMd, AppTheme.SpaceMd, AppTheme.SpaceMd, AppTheme.SpaceMd)
+        };
+        AppTheme.StyleSurfaceCard(consentCard, subtle: true);
+
+        var lblConsentHeader = new Label
+        {
+            Text = "Persetujuan Privasi dan Keamanan Data Lokal",
+            Dock = DockStyle.Top,
+            Height = 22,
+            Font = AppTheme.CardTitle,
+            ForeColor = AppTheme.InkPrimary,
+            UseMnemonic = false
         };
 
         var lblPrivacyNotice = new Label
         {
-            Text = "🔒 Semua bukti diproses 100% lokal di komputer ini. Tidak ada file dokumen yang dikirim ke server.",
+            Text = "Semua bukti diproses 100% lokal di komputer ini. Tidak ada file dokumen yang dikirim ke server.",
             Dock = DockStyle.Top,
-            Height = 22,
-            Font = new Font(Font.FontFamily, 8f, FontStyle.Italic),
-            ForeColor = Color.FromArgb(71, 85, 105)
+            AutoSize = true,
+            Font = AppTheme.Caption,
+            ForeColor = AppTheme.InkSecondary,
+            Padding = new Padding(0, 0, 0, AppTheme.SpaceSm),
+            UseMnemonic = false
         };
 
-        // App activity consent card
         var pnlAppConsent = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 48,
-            Padding = new Padding(0, 4, 0, 4)
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            BackColor = AppTheme.SurfaceSubtle,
+            Padding = new Padding(0, AppTheme.SpaceXs, 0, AppTheme.SpaceXs)
         };
 
         _chkAppConsent = new CheckBox
         {
-            Text = "Saya menyetujui pemantauan aktivitas aplikasi desktop & file baru dibuka (Windows Recent)",
+            Text = "Saya menyetujui pemantauan aktivitas aplikasi desktop dan file baru dibuka (Windows Recent)",
             Dock = DockStyle.Top,
-            Height = 22,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(15, 23, 42),
-            Checked = true
+            AutoSize = true,
+            Font = AppTheme.CaptionBold,
+            ForeColor = AppTheme.InkPrimary,
+            Checked = true,
+            Cursor = Cursors.Hand,
+            UseMnemonic = false
         };
         _chkAppConsent.CheckedChanged += (_, _) =>
         {
@@ -175,31 +192,35 @@ public class GitFrequencyPanel : Panel
         {
             Text = "Mendeteksi proses aplikasi aktif dan file terkait kata kunci profil kerja Anda.",
             Dock = DockStyle.Top,
-            Height = 18,
-            Font = new Font(Font.FontFamily, 8f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(100, 116, 139),
-            Padding = new Padding(22, 0, 0, 0)
+            AutoSize = true,
+            Font = AppTheme.Caption,
+            ForeColor = AppTheme.InkSecondary,
+            Padding = new Padding(22, 2, 0, 0),
+            UseMnemonic = false
         };
         pnlAppConsent.Controls.Add(lblAppDetail);
         pnlAppConsent.Controls.Add(_chkAppConsent);
 
-        // Browser history consent card
         _pnlBrowserConsent = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 52,
-            Padding = new Padding(0, 4, 0, 4),
-            Visible = false // only visible for 'jarang' or 'tidak_sama_sekali'
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            BackColor = AppTheme.SurfaceSubtle,
+            Padding = new Padding(0, AppTheme.SpaceSm, 0, AppTheme.SpaceXs),
+            Visible = false
         };
 
         _chkBrowserConsent = new CheckBox
         {
             Text = "Saya menyetujui pembacaan riwayat peramban web lokal untuk domain kerja yang diizinkan",
             Dock = DockStyle.Top,
-            Height = 22,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(15, 23, 42),
-            Checked = true
+            AutoSize = true,
+            Font = AppTheme.CaptionBold,
+            ForeColor = AppTheme.InkPrimary,
+            Checked = true,
+            Cursor = Cursors.Hand,
+            UseMnemonic = false
         };
         _chkBrowserConsent.CheckedChanged += (_, _) =>
         {
@@ -211,83 +232,110 @@ public class GitFrequencyPanel : Panel
         {
             Text = "Hanya memeriksa judul tab dan domain kerja (GitHub, StackOverflow, Figma, dll). Riwayat personal diabaikan.",
             Dock = DockStyle.Top,
-            Height = 22,
-            Font = new Font(Font.FontFamily, 8f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(100, 116, 139),
-            Padding = new Padding(22, 0, 0, 0)
+            AutoSize = true,
+            Font = AppTheme.Caption,
+            ForeColor = AppTheme.InkSecondary,
+            Padding = new Padding(22, 2, 0, 0),
+            UseMnemonic = false
         };
         _pnlBrowserConsent.Controls.Add(lblBrowserDetail);
         _pnlBrowserConsent.Controls.Add(_chkBrowserConsent);
 
-        consentGroup.Controls.Add(_pnlBrowserConsent);
-        consentGroup.Controls.Add(pnlAppConsent);
-        consentGroup.Controls.Add(lblPrivacyNotice);
+        consentCard.Controls.Add(_pnlBrowserConsent);
+        consentCard.Controls.Add(pnlAppConsent);
+        consentCard.Controls.Add(lblPrivacyNotice);
+        consentCard.Controls.Add(lblConsentHeader);
 
-        // Active sources summary badge
+        // Active sources summary strip
         var summaryPanel = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 36,
-            Padding = new Padding(0, 8, 0, 0)
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            BackColor = AppTheme.Canvas,
+            Padding = new Padding(0, AppTheme.SpaceMd, 0, 0)
         };
 
         _lblSourceSummary = new Label
         {
-            Dock = DockStyle.Fill,
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(22, 101, 52),
-            TextAlign = ContentAlignment.MiddleLeft
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            Font = AppTheme.CaptionBold,
+            ForeColor = AppTheme.Success.Ink,
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false
         };
         summaryPanel.Controls.Add(_lblSourceSummary);
 
-        // Assemble controls (Dock order)
         Controls.Add(summaryPanel);
-        Controls.Add(consentGroup);
+        Controls.Add(consentCard);
         Controls.Add(optionsPanel);
         Controls.Add(lblTitle);
 
+        RefreshCardSelectionStyles();
         UpdateSummary();
     }
 
-    private Panel CreateOptionCard(out RadioButton rdo, string title, string description, int topOffset)
+    private Panel CreateOptionCard(out RadioButton rdo, string title, string description)
     {
-        var panel = new Panel
+        var card = new Panel
         {
-            Location = new Point(4, topOffset),
-            Size = new Size(680, 50),
-            BackColor = Color.FromArgb(248, 250, 252),
-            BorderStyle = BorderStyle.FixedSingle,
-            Padding = new Padding(8, 4, 8, 4)
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(AppTheme.SpaceMd, AppTheme.SpaceSm, AppTheme.SpaceMd, AppTheme.SpaceSm)
         };
 
         rdo = new RadioButton
         {
             Text = title,
             Dock = DockStyle.Top,
-            Height = 22,
-            Font = new Font(Font.FontFamily, 9f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(15, 23, 42)
+            AutoSize = true,
+            Font = AppTheme.CardTitle,
+            ForeColor = AppTheme.InkPrimary,
+            BackColor = Color.Transparent,
+            Cursor = Cursors.Hand,
+            UseMnemonic = false
         };
 
         var lblDesc = new Label
         {
             Text = description,
             Dock = DockStyle.Top,
-            Height = 20,
-            Font = new Font(Font.FontFamily, 8f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(100, 116, 139),
-            Padding = new Padding(22, 0, 0, 0)
+            AutoSize = true,
+            Font = AppTheme.Caption,
+            ForeColor = AppTheme.InkSecondary,
+            BackColor = Color.Transparent,
+            Padding = new Padding(22, 2, 0, 0),
+            Cursor = Cursors.Hand,
+            UseMnemonic = false
         };
 
-        panel.Cursor = Cursors.Hand;
-        lblDesc.Cursor = Cursors.Hand;
         var rdoLocal = rdo;
-        panel.Click += (_, _) => SelectFrequency(rdoLocal);
-        lblDesc.Click += (_, _) => SelectFrequency(rdoLocal);
+        card.Click += (_, _) =>
+        {
+            rdoLocal.Focus();
+            SelectFrequency(rdoLocal);
+        };
+        lblDesc.Click += (_, _) =>
+        {
+            rdoLocal.Focus();
+            SelectFrequency(rdoLocal);
+        };
+        rdoLocal.Enter += (_, _) => AppTheme.StyleSelectableCard(card, rdoLocal.Checked, isFocused: true);
+        rdoLocal.Leave += (_, _) => AppTheme.StyleSelectableCard(card, rdoLocal.Checked, isFocused: false);
 
-        panel.Controls.Add(lblDesc);
-        panel.Controls.Add(rdo);
-        return panel;
+        card.Controls.Add(lblDesc);
+        card.Controls.Add(rdo);
+        AppTheme.StyleSelectableCard(card, isSelected: false, isFocused: false);
+        return card;
+    }
+
+    private void RefreshCardSelectionStyles()
+    {
+        AppTheme.StyleSelectableCard(_cardSering, _rdoSering.Checked, _rdoSering.Focused);
+        AppTheme.StyleSelectableCard(_cardJarang, _rdoJarang.Checked, _rdoJarang.Focused);
+        AppTheme.StyleSelectableCard(_cardTidak, _rdoTidakSamaSekali.Checked, _rdoTidakSamaSekali.Focused);
     }
 
     public void SelectFrequency(RadioButton selected)
@@ -304,6 +352,7 @@ public class GitFrequencyPanel : Panel
         {
             _isUpdatingRadio = false;
         }
+        RefreshCardSelectionStyles();
         HandleFrequencyChanged();
     }
 
@@ -326,36 +375,19 @@ public class GitFrequencyPanel : Panel
 
     private void HandleFrequencyChanged()
     {
-        var freq = GitFrequency;
-        if (freq == "sering")
-        {
-            _pnlBrowserConsent.Visible = false;
-        }
-        else
-        {
-            _pnlBrowserConsent.Visible = true;
-        }
-
+        _pnlBrowserConsent.Visible = GitFrequency != "sering";
         UpdateSummary();
         SourcesChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void UpdateSummary()
     {
-        var gitStatus = GitEnabled ? "✅ Aktif" : "❌ Nonaktif";
-        var appStatus = AppEnabled ? "✅ Aktif" : "❌ Nonaktif";
-        var browserStatus = BrowserEnabled ? "✅ Aktif" : "❌ Nonaktif";
+        var gitStatus = GitEnabled ? "Aktif" : "Nonaktif";
+        var appStatus = AppEnabled ? "Aktif" : "Nonaktif";
+        var browserStatus = BrowserEnabled ? "Aktif" : "Nonaktif";
 
-        _lblSourceSummary.Text = $"📊 Sumber Bukti Aktif: Git [{gitStatus}]  |  Aplikasi [{appStatus}]  |  Browser [{browserStatus}]";
-
-        if (!HasActiveSources)
-        {
-            _lblSourceSummary.ForeColor = Color.FromArgb(220, 38, 38);
-        }
-        else
-        {
-            _lblSourceSummary.ForeColor = Color.FromArgb(22, 101, 52);
-        }
+        _lblSourceSummary.Text = $"Sumber Bukti Aktif: Git [{gitStatus}], Aplikasi [{appStatus}], Browser [{browserStatus}]";
+        _lblSourceSummary.ForeColor = HasActiveSources ? AppTheme.Success.Ink : AppTheme.DangerText;
     }
 
     /// <summary>
@@ -387,4 +419,3 @@ public class GitFrequencyPanel : Panel
         UpdateSummary();
     }
 }
-

@@ -129,12 +129,25 @@ public class FolderListPanelTests
             Assert.True(panel.HasValidFolders);
             Assert.True(dialog.NextButton.Enabled);
 
+            var removeBtn = FindButtons(panel).Single(b => b.Text == "\u00D7");
+            Assert.False(string.IsNullOrWhiteSpace(removeBtn.AccessibleName));
+            Assert.Contains("App1", removeBtn.AccessibleName);
+
             // Remove the folder
             panel.RemoveFolder("C:\\Projects\\App1");
             Assert.False(panel.HasValidFolders);
             Assert.Empty(panel.Folders);
             Assert.False(dialog.NextButton.Enabled);
         });
+    }
+
+    private static IEnumerable<Button> FindButtons(Control root)
+    {
+        foreach (Control c in root.Controls)
+        {
+            if (c is Button btn) yield return btn;
+            foreach (var child in FindButtons(c)) yield return child;
+        }
     }
 
     [Fact]

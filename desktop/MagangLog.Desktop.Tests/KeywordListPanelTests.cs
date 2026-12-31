@@ -73,6 +73,10 @@ public class KeywordListPanelTests
             var panel = new KeywordListPanel();
             panel.SetProfile("UI/UX Designer", new[] { "Figma.exe", "XD.exe" });
 
+            var removeBtns = FindButtons(panel).Where(b => b.Text == "\u00D7").ToList();
+            Assert.Equal(2, removeBtns.Count);
+            Assert.All(removeBtns, b => Assert.False(string.IsNullOrWhiteSpace(b.AccessibleName)));
+
             bool eventFired = false;
             panel.KeywordsChanged += (_, _) => eventFired = true;
 
@@ -85,6 +89,15 @@ public class KeywordListPanelTests
             panel.Dispose();
             return Task.CompletedTask;
         });
+    }
+
+    private static IEnumerable<Button> FindButtons(Control root)
+    {
+        foreach (Control c in root.Controls)
+        {
+            if (c is Button btn) yield return btn;
+            foreach (var child in FindButtons(c)) yield return child;
+        }
     }
 
     [Fact]

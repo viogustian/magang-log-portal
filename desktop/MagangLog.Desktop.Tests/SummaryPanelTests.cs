@@ -46,18 +46,25 @@ public class SummaryPanelTests
                     BrowserEnabled = false
                 },
                 ReviewMode = "review",
-                GeminiApiKey = "AIzaSyTestKeyForSummary",
-                GeminiModel = "gemini-3.5-flash"
+                AgyReady = true,
+                AgyModel = string.Empty
             };
 
             panel.RefreshSummary(state);
 
-            Assert.Contains("Gemini API", panel.RequirementsSummaryText);
+            Assert.Contains("Antigravity CLI (agy): Siap", panel.RequirementsSummaryText);
+            Assert.Contains(AgyCliStatusCard.AutoModelDisplayLabel, panel.RequirementsSummaryText);
+            Assert.DoesNotContain("API", panel.RequirementsSummaryText);
             Assert.Contains(@"C:\Projects\app1", panel.FoldersSummaryText);
             Assert.Contains("Software Engineer", panel.RoleSummaryText);
             Assert.Contains("Code.exe", panel.RoleSummaryText);
             Assert.Contains("Sering", panel.SourcesSummaryText);
             Assert.Contains("Review Dulu", panel.SubmissionSummaryText);
+            Assert.DoesNotContain("\u2014", panel.SubmissionSummaryText);
+
+            state.AgyModel = "gemini-2.5-pro";
+            panel.RefreshSummary(state);
+            Assert.Contains("gemini-2.5-pro", panel.RequirementsSummaryText);
 
             panel.Dispose();
             return Task.CompletedTask;
