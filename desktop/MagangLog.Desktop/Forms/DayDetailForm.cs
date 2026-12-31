@@ -1,6 +1,6 @@
-using System.Drawing;
 using MagangLog.Desktop.Models;
 using MagangLog.Desktop.Services;
+using MagangLog.Desktop.Theme;
 
 namespace MagangLog.Desktop.Forms;
 
@@ -30,143 +30,183 @@ public class DayDetailForm : Form
         TargetDate = dateStr;
         _apiClient = apiClient;
 
-        Text = $"Detail Logbook — {TargetDate}";
+        AppTheme.StyleForm(this);
+        Text = $"Detail Logbook: {TargetDate}";
         StartPosition = FormStartPosition.CenterParent;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
+        FormBorderStyle = FormBorderStyle.Sizable;
         MaximizeBox = false;
         MinimizeBox = false;
         ShowInTaskbar = false;
-        Size = new Size(680, 640);
-        BackColor = Color.FromArgb(248, 250, 252);
-        Padding = new Padding(20);
+        Size = new Size(680, 620);
+        MinimumSize = new Size(520, 480);
+        Padding = new Padding(AppTheme.SpaceLg);
         AppIconHelper.ApplyTo(this);
 
-        // Header Panel
-        var headerPanel = new Panel
+        // Header card (fluid 2-column TableLayoutPanel)
+        var headerCard = new Panel
         {
             Dock = DockStyle.Top,
             Height = 56,
-            BackColor = Color.White,
-            Padding = new Padding(16, 12, 16, 12),
-            BorderStyle = BorderStyle.FixedSingle
+            Padding = new Padding(AppTheme.SpaceLg, AppTheme.SpaceMd, AppTheme.SpaceLg, AppTheme.SpaceMd)
         };
+        AppTheme.StyleSurfaceCard(headerCard, subtle: false);
+
+        var headerRow = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 1,
+            BackColor = AppTheme.Surface,
+            Margin = Padding.Empty
+        };
+        headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
         DateLabel = new Label
         {
             Text = $"Tanggal: {TargetDate}",
-            Font = new Font("Segoe UI", 12f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(15, 23, 42),
-            Dock = DockStyle.Left,
-            AutoSize = true,
-            TextAlign = ContentAlignment.MiddleLeft
+            Font = AppTheme.Title,
+            ForeColor = AppTheme.InkPrimary,
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false
         };
 
         StatusBadgeLabel = new Label
         {
-            Text = "⚪ KOSONG",
-            Font = new Font("Segoe UI", 10f, FontStyle.Bold),
-            Dock = DockStyle.Right,
             AutoSize = true,
-            TextAlign = ContentAlignment.MiddleRight
+            MinimumSize = new Size(92, 24),
+            Anchor = AnchorStyles.Right,
+            UseMnemonic = false
         };
+        AppTheme.StyleStatusPill(StatusBadgeLabel, AppTheme.Neutral, "KOSONG");
 
-        headerPanel.Controls.Add(DateLabel);
-        headerPanel.Controls.Add(StatusBadgeLabel);
+        headerRow.Controls.Add(DateLabel, 0, 0);
+        headerRow.Controls.Add(StatusBadgeLabel, 1, 0);
+        headerCard.Controls.Add(headerRow);
 
-        // Bottom Bar
+        // Bottom bar
         var bottomPanel = new Panel
         {
             Dock = DockStyle.Bottom,
             Height = 50,
-            BackColor = Color.Transparent,
-            Padding = new Padding(0, 10, 0, 0)
+            BackColor = AppTheme.Canvas,
+            Padding = new Padding(0, AppTheme.SpaceMd, 0, 0)
         };
 
         CloseButton = new Button
         {
             Text = "Tutup",
-            Width = 110,
+            Width = 104,
             Height = 36,
             Dock = DockStyle.Right,
-            BackColor = Color.FromArgb(241, 245, 249),
-            ForeColor = Color.FromArgb(30, 41, 59),
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-            Cursor = Cursors.Hand
+            DialogResult = DialogResult.Cancel,
+            AccessibleName = "Tutup detail logbook"
         };
-        CloseButton.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
-        CloseButton.Click += (s, e) => CloseDialog();
+        AppTheme.StyleSecondaryButton(CloseButton);
+        CloseButton.Click += (_, _) => CloseDialog();
         bottomPanel.Controls.Add(CloseButton);
+        CancelButton = CloseButton;
 
-        // Main Content Panel (Scrollable)
+        // Scrollable fluid main content
         var contentPanel = new Panel
         {
             Dock = DockStyle.Fill,
             AutoScroll = true,
-            Padding = new Padding(0, 12, 0, 12)
+            BackColor = AppTheme.Canvas,
+            Padding = new Padding(0, AppTheme.SpaceMd, 0, AppTheme.SpaceSm)
         };
 
-        var flow = new FlowLayoutPanel
+        var stack = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
-            FlowDirection = FlowDirection.TopDown,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            WrapContents = false,
-            Width = 620
+            ColumnCount = 1,
+            RowCount = 5,
+            BackColor = AppTheme.Canvas,
+            Margin = Padding.Empty
         };
+        stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 
-        // Kehadiran row
-        var pnlKehadiran = new Panel { Width = 610, Height = 32, Margin = new Padding(0, 0, 0, 8) };
+        // Row 0: Kehadiran row
+        var kehadiranRow = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 2,
+            RowCount = 1,
+            BackColor = AppTheme.Canvas,
+            Margin = new Padding(0, 0, 0, AppTheme.SpaceSm)
+        };
+        kehadiranRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        kehadiranRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+
         var lblKhdTitle = new Label
         {
             Text = "Status Kehadiran:",
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(71, 85, 105),
-            Dock = DockStyle.Left,
-            AutoSize = true
+            Font = AppTheme.CardTitle,
+            ForeColor = AppTheme.InkSecondary,
+            AutoSize = true,
+            Margin = new Padding(0, 0, AppTheme.SpaceSm, 0),
+            UseMnemonic = false
         };
         KehadiranLabel = new Label
         {
             Text = "Hadir",
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(15, 23, 42),
+            Font = AppTheme.Body,
+            ForeColor = AppTheme.InkPrimary,
+            AutoSize = true,
             Dock = DockStyle.Fill,
-            Padding = new Padding(120, 0, 0, 0)
+            UseMnemonic = false
         };
-        pnlKehadiran.Controls.Add(KehadiranLabel);
-        pnlKehadiran.Controls.Add(lblKhdTitle);
-        flow.Controls.Add(pnlKehadiran);
+        kehadiranRow.Controls.Add(lblKhdTitle, 0, 0);
+        kehadiranRow.Controls.Add(KehadiranLabel, 1, 0);
 
-        // Aktivitas
+        // Rows 1-3: Official text fields
         AktivitasTextBox = CreateReadOnlyTextBox();
-        flow.Controls.Add(CreateFieldBox("Aktivitas Utama", AktivitasTextBox, 110));
-
-        // Pembelajaran
         PembelajaranTextBox = CreateReadOnlyTextBox();
-        flow.Controls.Add(CreateFieldBox("Pembelajaran / Refleksi", PembelajaranTextBox, 90));
-
-        // Kendala
         KendalaTextBox = CreateReadOnlyTextBox();
-        flow.Controls.Add(CreateFieldBox("Kendala & Hambatan", KendalaTextBox, 80));
 
-        // Evidence summary
-        var pnlEvidence = new Panel { Width = 610, Height = 36, Margin = new Padding(0, 4, 0, 0) };
+        var aktivitasCard = CreateFieldCard("Aktivitas Utama", AktivitasTextBox, 118);
+        var pembelajaranCard = CreateFieldCard("Pembelajaran / Refleksi", PembelajaranTextBox, 98);
+        var kendalaCard = CreateFieldCard("Kendala dan Hambatan", KendalaTextBox, 88);
+
+        // Row 4: Evidence summary
+        var evidenceCard = new Panel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Margin = new Padding(0, AppTheme.SpaceXs, 0, 0),
+            Padding = new Padding(AppTheme.SpaceMd, AppTheme.SpaceSm, AppTheme.SpaceMd, AppTheme.SpaceSm)
+        };
+        AppTheme.StyleSurfaceCard(evidenceCard, subtle: true);
+
         EvidenceSummaryLabel = new Label
         {
             Text = "Bukti Terkait: Tidak ada bukti aktivitas terekam.",
-            Font = new Font("Segoe UI", 9f, FontStyle.Italic),
-            ForeColor = Color.FromArgb(100, 116, 139),
-            Dock = DockStyle.Fill
+            Font = AppTheme.BodyCompact,
+            ForeColor = AppTheme.InkSecondary,
+            BackColor = AppTheme.SurfaceSubtle,
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            UseMnemonic = false
         };
-        pnlEvidence.Controls.Add(EvidenceSummaryLabel);
-        flow.Controls.Add(pnlEvidence);
+        evidenceCard.Controls.Add(EvidenceSummaryLabel);
 
-        contentPanel.Controls.Add(flow);
+        stack.Controls.Add(kehadiranRow, 0, 0);
+        stack.Controls.Add(aktivitasCard, 0, 1);
+        stack.Controls.Add(pembelajaranCard, 0, 2);
+        stack.Controls.Add(kendalaCard, 0, 3);
+        stack.Controls.Add(evidenceCard, 0, 4);
+
+        contentPanel.Controls.Add(stack);
 
         Controls.Add(contentPanel);
         Controls.Add(bottomPanel);
-        Controls.Add(headerPanel);
+        Controls.Add(headerCard);
 
         if (entry != null)
         {
@@ -186,26 +226,45 @@ public class DayDetailForm : Form
             ReadOnly = true,
             Dock = DockStyle.Fill,
             ScrollBars = ScrollBars.Vertical,
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
-            BackColor = Color.White,
-            ForeColor = Color.FromArgb(15, 23, 42)
+            Font = AppTheme.Body,
+            BackColor = AppTheme.Surface,
+            ForeColor = AppTheme.InkPrimary,
+            BorderStyle = BorderStyle.None
         };
     }
 
-    private static GroupBox CreateFieldBox(string title, TextBox textBox, int height)
+    private static Panel CreateFieldCard(string title, TextBox textBox, int height)
     {
-        var gb = new GroupBox
+        var card = new Panel
+        {
+            Dock = DockStyle.Top,
+            Height = height,
+            Margin = new Padding(0, 0, 0, AppTheme.SpaceSm),
+            Padding = new Padding(AppTheme.SpaceMd, AppTheme.SpaceSm, AppTheme.SpaceMd, AppTheme.SpaceSm)
+        };
+        AppTheme.StyleSurfaceCard(card, subtle: false);
+
+        var lblTitle = new Label
         {
             Text = title,
-            Width = 610,
-            Height = height,
-            Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(51, 65, 85),
-            Margin = new Padding(0, 0, 0, 8),
-            Padding = new Padding(10, 6, 10, 8)
+            Dock = DockStyle.Top,
+            Height = 20,
+            Font = AppTheme.CaptionBold,
+            ForeColor = AppTheme.InkSecondary,
+            UseMnemonic = false
         };
-        gb.Controls.Add(textBox);
-        return gb;
+
+        var bodyWrap = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = AppTheme.Surface,
+            Padding = new Padding(0, AppTheme.SpaceXs, 0, 0)
+        };
+        bodyWrap.Controls.Add(textBox);
+
+        card.Controls.Add(bodyWrap);
+        card.Controls.Add(lblTitle);
+        return card;
     }
 
     public void LoadEntry(EntryDetailResponse entry)
@@ -222,8 +281,7 @@ public class DayDetailForm : Form
         {
             var summary = string.Join(", ", entry.EvidenceRefs.Select(kv => $"{kv.Key} ({kv.Value.Count})"));
             EvidenceSummaryLabel.Text = $"Bukti Terkait: {summary}";
-            EvidenceSummaryLabel.Font = new Font("Segoe UI", 9f, FontStyle.Regular);
-            EvidenceSummaryLabel.ForeColor = Color.FromArgb(30, 41, 59);
+            EvidenceSummaryLabel.ForeColor = AppTheme.InkPrimary;
         }
     }
 
@@ -238,22 +296,15 @@ public class DayDetailForm : Form
 
     private void UpdateStatusBadge(string status)
     {
-        StatusBadgeLabel.Text = status switch
+        var (palette, label) = status switch
         {
-            "TERKIRIM" => "🟢 TERKIRIM",
-            "BERHASIL" => "🟢 BERHASIL",
-            "PENDING" => "🟡 PENDING",
-            "LIBUR" => "⚪ LIBUR",
-            "TERKUNCI" => "🔴 TERKUNCI",
-            _ => "⚪ KOSONG"
+            "TERKIRIM" or "BERHASIL" => (AppTheme.Success, status),
+            "PENDING" => (AppTheme.Warning, status),
+            "TERKUNCI" => (AppTheme.Danger, status),
+            "LIBUR" => (AppTheme.Neutral, status),
+            _ => (AppTheme.Neutral, "KOSONG")
         };
-        StatusBadgeLabel.ForeColor = status switch
-        {
-            "TERKIRIM" or "BERHASIL" => Color.FromArgb(22, 101, 52),
-            "PENDING" => Color.FromArgb(133, 77, 14),
-            "TERKUNCI" => Color.FromArgb(153, 27, 27),
-            _ => Color.FromArgb(71, 85, 105)
-        };
+        AppTheme.StyleStatusPill(StatusBadgeLabel, palette, label);
     }
 
     public void CloseDialog()

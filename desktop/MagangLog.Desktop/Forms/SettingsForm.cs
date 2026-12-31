@@ -700,7 +700,7 @@ public class SettingsForm : Form
     }
 
     /// <summary>
-    /// Writes user inputs back into the target configuration DTO using agy provider and omitting api_key.
+    /// Writes user inputs back into the target configuration DTO using the agy provider.
     /// </summary>
     public void ApplyToConfig(SaveConfigRequest target)
     {
@@ -750,7 +750,6 @@ public class SettingsForm : Form
         {
             target.Llm.TimeoutSeconds = 120;
         }
-        target.Llm.ApiKey = null;
     }
 
     /// <summary>

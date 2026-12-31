@@ -79,11 +79,6 @@ public class LlmSettingsDto
     [JsonPropertyName("timeout_seconds")]
     public int TimeoutSeconds { get; set; } = 120;
 
-    // Temporary nullable compatibility field for SettingsForm until Tickets 10/11 remove Gemini UI.
-    [JsonPropertyName("api_key")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? ApiKey { get; set; } = null;
-
     [JsonPropertyName("max_input_tokens")]
     public int MaxInputTokens { get; set; } = 6000;
 

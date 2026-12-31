@@ -1,12 +1,12 @@
 using System.Diagnostics;
-using System.Drawing;
 using MagangLog.Desktop.Services;
+using MagangLog.Desktop.Theme;
 
 namespace MagangLog.Desktop.Forms;
 
 /// <summary>
-/// Modal dialog providing full attribution to creator and lead developer
-/// VIO GUSTIAN NUR ALAMSYAH (@viogustian), along with system architecture details and project links.
+/// Modal dialog providing attribution to creator and lead developer
+/// VIO GUSTIAN NUR ALAMSYAH (@viogustian), along with verified system architecture details and project links.
 /// </summary>
 public class AboutForm : Form
 {
@@ -52,34 +52,34 @@ public class AboutForm : Form
 
     public AboutForm()
     {
-        Text = "Tentang Pengembang & Arsitektur Sistem";
+        AppTheme.StyleForm(this);
+        Text = "Tentang Pengembang dan Arsitektur Sistem";
         StartPosition = FormStartPosition.CenterParent;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
+        FormBorderStyle = FormBorderStyle.Sizable;
         MaximizeBox = false;
         MinimizeBox = false;
         ShowInTaskbar = false;
-        Size = new Size(680, 640);
-        BackColor = Color.FromArgb(248, 250, 252);
-        Padding = new Padding(24, 20, 24, 20);
+        Size = new Size(660, 580);
+        MinimumSize = new Size(520, 460);
+        Padding = new Padding(AppTheme.SpaceXl, AppTheme.SpaceLg, AppTheme.SpaceXl, AppTheme.SpaceLg);
         AppIconHelper.ApplyTo(this);
 
-        // Header Section (App Icon badge & Title)
-        var headerPanel = new Panel
+        // Header card retaining the existing application icon mark
+        var headerCard = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 90,
-            BackColor = Color.White,
-            Padding = new Padding(16, 12, 16, 12),
-            BorderStyle = BorderStyle.FixedSingle
+            Height = 92,
+            Padding = new Padding(AppTheme.SpaceLg, AppTheme.SpaceMd, AppTheme.SpaceLg, AppTheme.SpaceMd)
         };
+        AppTheme.StyleSurfaceCard(headerCard, subtle: false);
 
         var logoBadge = new Panel
         {
             Width = 56,
             Height = 56,
-            BackColor = Color.FromArgb(10, 25, 58),
+            BackColor = AppTheme.NavyPrimary,
             Dock = DockStyle.Left,
-            Margin = new Padding(0, 0, 14, 0)
+            Margin = new Padding(0, 0, AppTheme.SpaceMd, 0)
         };
         var appBitmap = AppIconHelper.GetAppBitmap(48);
         if (appBitmap != null)
@@ -99,10 +99,11 @@ public class AboutForm : Form
             var lblLogo = new Label
             {
                 Text = "ML",
-                Font = new Font("Segoe UI", 13f, FontStyle.Bold),
-                ForeColor = Color.White,
+                Font = AppTheme.Title,
+                ForeColor = AppTheme.OnPrimary,
                 Dock = DockStyle.Fill,
-                TextAlign = ContentAlignment.MiddleCenter
+                TextAlign = ContentAlignment.MiddleCenter,
+                UseMnemonic = false
             };
             logoBadge.Controls.Add(lblLogo);
         }
@@ -110,210 +111,257 @@ public class AboutForm : Form
         var titleContainer = new Panel
         {
             Dock = DockStyle.Fill,
-            Padding = new Padding(12, 0, 0, 0)
+            BackColor = AppTheme.Surface,
+            Padding = new Padding(AppTheme.SpaceMd, 0, 0, 0)
         };
 
         AppTitleLabel = new Label
         {
-            Text = "MagangLog Portal — Local Desktop Dashboard",
-            Font = new Font("Segoe UI", 11.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(15, 23, 42),
+            Text = "MagangLog Portal: Local Desktop Dashboard",
+            Font = AppTheme.SectionHeading,
+            ForeColor = AppTheme.InkPrimary,
             Dock = DockStyle.Top,
-            Height = 24
+            Height = 24,
+            UseMnemonic = false
         };
 
         VersionLabel = new Label
         {
-            Text = "v2.0.0 (Build 2026.11)",
-            Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(2, 132, 199), // Sky-600
+            Text = "v2.0.0",
+            Font = AppTheme.CardTitle,
+            ForeColor = AppTheme.NavyPrimary,
             Dock = DockStyle.Top,
-            Height = 20
+            Height = 20,
+            UseMnemonic = false
         };
 
         SubtitleLabel = new Label
         {
-            Text = "Sistem Pengisian Logbook Magang Otomatis, Andal & Aman",
-            Font = new Font("Segoe UI", 8.5f, FontStyle.Italic),
-            ForeColor = Color.FromArgb(100, 116, 139),
+            Text = "Aplikasi bantu pengisian logbook magang harian untuk portal Monev Kemnaker RI",
+            Font = AppTheme.Caption,
+            ForeColor = AppTheme.InkSecondary,
             Dock = DockStyle.Top,
-            Height = 20
+            Height = 20,
+            UseMnemonic = false
         };
 
         titleContainer.Controls.Add(SubtitleLabel);
         titleContainer.Controls.Add(VersionLabel);
         titleContainer.Controls.Add(AppTitleLabel);
 
-        headerPanel.Controls.Add(titleContainer);
-        headerPanel.Controls.Add(logoBadge);
+        headerCard.Controls.Add(titleContainer);
+        headerCard.Controls.Add(logoBadge);
 
-        // Content Area (Flow)
+        // Fluid content stack
         var contentPanel = new Panel
         {
             Dock = DockStyle.Fill,
             AutoScroll = true,
-            Padding = new Padding(0, 12, 0, 8)
+            BackColor = AppTheme.Canvas,
+            Padding = new Padding(0, AppTheme.SpaceMd, 0, AppTheme.SpaceSm)
         };
 
-        var mainFlow = new FlowLayoutPanel
+        var stack = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
-            FlowDirection = FlowDirection.TopDown,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            WrapContents = false,
-            Width = 620
+            ColumnCount = 1,
+            RowCount = 2,
+            BackColor = AppTheme.Canvas,
+            Margin = Padding.Empty
         };
+        stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 
-        // 1. Developer Profile GroupBox
-        var devGroup = new GroupBox
+        // 1. Developer profile card
+        var devCard = new Panel
         {
-            Text = "Profil Pengembang Utama & Kreator",
-            Width = 615,
-            Height = 180,
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(51, 65, 85),
-            Margin = new Padding(0, 0, 0, 10),
-            Padding = new Padding(14, 10, 14, 10)
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Margin = new Padding(0, 0, 0, AppTheme.SpaceMd),
+            Padding = new Padding(AppTheme.SpaceLg, AppTheme.SpaceMd, AppTheme.SpaceLg, AppTheme.SpaceMd)
+        };
+        AppTheme.StyleSurfaceCard(devCard, subtle: false);
+
+        var devHeading = new Label
+        {
+            Text = "Profil Pengembang Utama dan Kreator",
+            Font = AppTheme.CaptionBold,
+            ForeColor = AppTheme.InkMuted,
+            Dock = DockStyle.Top,
+            Height = 20,
+            UseMnemonic = false
         };
 
         DeveloperNameLabel = new Label
         {
             Text = "VIO GUSTIAN NUR ALAMSYAH",
-            Font = new Font("Segoe UI", 11f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(15, 23, 42),
+            Font = AppTheme.SectionHeading,
+            ForeColor = AppTheme.InkPrimary,
             Dock = DockStyle.Top,
-            Height = 22
+            Height = 24,
+            UseMnemonic = false
         };
 
         DeveloperRoleLabel = new Label
         {
             Text = "Lead Developer & Creator",
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(2, 132, 199),
+            Font = AppTheme.CardTitle,
+            ForeColor = AppTheme.NavyPrimary,
             Dock = DockStyle.Top,
-            Height = 20
+            Height = 20,
+            UseMnemonic = false
         };
 
         DeveloperGitHubLabel = new Label
         {
             Text = "GitHub: @viogustian (https://github.com/viogustian)",
-            Font = new Font("Segoe UI", 9f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(71, 85, 105),
+            Font = AppTheme.BodyCompact,
+            ForeColor = AppTheme.InkSecondary,
             Dock = DockStyle.Top,
-            Height = 20
+            Height = 22,
+            UseMnemonic = false
         };
 
         DedicationLabel = new Label
         {
             Text = "Dirancang dan dikembangkan secara independen untuk mendisiplinkan pengisian logbook " +
                    "peserta program magang ke portal Monev Kemnaker RI (MagangHub) secara transparan, " +
-                   "menjaga privasi data lokal mutlak, dan bebas dari kerumitan terminal.",
-            Font = new Font("Segoe UI", 9f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(51, 65, 85),
-            Dock = DockStyle.Fill
+                   "menjaga privasi data lokal, dan mengurangi kerumitan terminal.",
+            Font = AppTheme.BodyCompact,
+            ForeColor = AppTheme.InkSecondary,
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            Padding = new Padding(0, AppTheme.SpaceXs, 0, 0),
+            UseMnemonic = false
         };
 
-        devGroup.Controls.Add(DedicationLabel);
-        devGroup.Controls.Add(DeveloperGitHubLabel);
-        devGroup.Controls.Add(DeveloperRoleLabel);
-        devGroup.Controls.Add(DeveloperNameLabel);
-        mainFlow.Controls.Add(devGroup);
+        devCard.Controls.Add(DedicationLabel);
+        devCard.Controls.Add(DeveloperGitHubLabel);
+        devCard.Controls.Add(DeveloperRoleLabel);
+        devCard.Controls.Add(DeveloperNameLabel);
+        devCard.Controls.Add(devHeading);
 
-        // 2. Architecture & Technical Specs GroupBox
-        var archGroup = new GroupBox
+        // 2. Architecture specifications card (recessed subtle surface)
+        var archCard = new Panel
         {
-            Text = "Spesifikasi Teknis & Arsitektur Sistem",
-            Width = 615,
-            Height = 180,
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(51, 65, 85),
-            Margin = new Padding(0, 0, 0, 8),
-            Padding = new Padding(14, 10, 14, 10)
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(AppTheme.SpaceLg, AppTheme.SpaceMd, AppTheme.SpaceLg, AppTheme.SpaceMd)
+        };
+        AppTheme.StyleSurfaceCard(archCard, subtle: true);
+
+        var archHeading = new Label
+        {
+            Text = "Spesifikasi Teknis dan Arsitektur Sistem",
+            Font = AppTheme.CaptionBold,
+            ForeColor = AppTheme.InkMuted,
+            Dock = DockStyle.Top,
+            Height = 22,
+            UseMnemonic = false
         };
 
         ArchitectureSpecsLabel = new Label
         {
-            Dock = DockStyle.Fill,
-            Font = new Font("Segoe UI", 9f, FontStyle.Regular),
-            BackColor = Color.Transparent,
-            ForeColor = Color.FromArgb(30, 41, 59),
-            Text = "• Desktop UI: .NET 8 Windows Forms (C# High-DPI Native UI)\r\n" +
-                   "• Backend Service: Python 3.12+ FastAPI (Loopback localhost API)\r\n" +
-                   "• AI Drafting Engine: Google Gemini API via Google AI Studio Client\r\n" +
-                   "• Otomasi Web: Playwright Chromium (Automasi Monev MagangHub Kemnaker)\r\n" +
-                   "• Database & Ledger: SQLite Local Immutable Ledger (data/state.db)\r\n" +
-                   "• Lisensi: MIT License — Hak Cipta © 2026 Vio Gustian Nur Alamsyah."
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            Font = AppTheme.BodyCompact,
+            BackColor = AppTheme.SurfaceSubtle,
+            ForeColor = AppTheme.InkPrimary,
+            UseMnemonic = false,
+            Text = "- Desktop UI: .NET 8 Windows Forms (C# High-DPI Native UI)\r\n" +
+                   "- Backend Service: Python 3.12+ FastAPI (Loopback localhost API)\r\n" +
+                   "- AI Drafting Engine: Antigravity CLI (agy) runtime lokal\r\n" +
+                   "- Otomasi Web: Playwright Chromium (Automasi Monev MagangHub Kemnaker)\r\n" +
+                   "- Database & Ledger: SQLite Local Ledger (data/state.db)\r\n" +
+                   "- Hak Cipta © 2026 Vio Gustian Nur Alamsyah."
         };
-        archGroup.Controls.Add(ArchitectureSpecsLabel);
-        mainFlow.Controls.Add(archGroup);
+        archCard.Controls.Add(ArchitectureSpecsLabel);
+        archCard.Controls.Add(archHeading);
 
-        contentPanel.Controls.Add(mainFlow);
+        stack.Controls.Add(devCard, 0, 0);
+        stack.Controls.Add(archCard, 0, 1);
+        contentPanel.Controls.Add(stack);
 
-        // Bottom Action Bar
-        var bottomPanel = new Panel
+        // Bottom action bar (wraps left buttons cleanly at MinimumSize)
+        var bottomPanel = new TableLayoutPanel
         {
             Dock = DockStyle.Bottom,
-            Height = 46,
-            BackColor = Color.Transparent,
-            Padding = new Padding(0, 6, 0, 0)
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 2,
+            RowCount = 1,
+            BackColor = AppTheme.Canvas,
+            Padding = new Padding(0, AppTheme.SpaceSm, 0, 0),
+            Margin = Padding.Empty
+        };
+        bottomPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        bottomPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+        var leftLinks = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = true,
+            BackColor = AppTheme.Canvas,
+            Margin = Padding.Empty
         };
 
         GitHubButton = new Button
         {
-            Text = "Kunjungi GitHub Pengembang 🌐",
+            Text = "Kunjungi GitHub Pengembang",
             Height = 36,
             AutoSize = true,
-            Padding = new Padding(12, 0, 12, 0),
-            Dock = DockStyle.Left,
-            BackColor = Color.FromArgb(241, 245, 249),
-            ForeColor = Color.FromArgb(30, 41, 59),
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 9f, FontStyle.Regular),
-            Cursor = Cursors.Hand
+            Padding = new Padding(AppTheme.SpaceMd, 0, AppTheme.SpaceMd, 0),
+            Margin = new Padding(0, 0, AppTheme.SpaceSm, AppTheme.SpaceXs),
+            TabIndex = 0,
+            UseMnemonic = false,
+            AccessibleName = "Buka profil GitHub pengembang"
         };
-        GitHubButton.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
-        GitHubButton.Click += (s, e) => OpenGitHubProfile();
+        AppTheme.StyleSecondaryButton(GitHubButton);
+        GitHubButton.Click += (_, _) => OpenGitHubProfile();
 
         RepoButton = new Button
         {
-            Text = "Dokumentasi & Repositori 📖",
+            Text = "Dokumentasi & Repositori",
             Height = 36,
             AutoSize = true,
-            Padding = new Padding(12, 0, 12, 0),
-            Dock = DockStyle.Left,
-            BackColor = Color.FromArgb(241, 245, 249),
-            ForeColor = Color.FromArgb(30, 41, 59),
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 9f, FontStyle.Regular),
-            Cursor = Cursors.Hand,
-            Margin = new Padding(8, 0, 0, 0)
+            Padding = new Padding(AppTheme.SpaceMd, 0, AppTheme.SpaceMd, 0),
+            Margin = new Padding(0, 0, AppTheme.SpaceSm, AppTheme.SpaceXs),
+            TabIndex = 1,
+            UseMnemonic = false,
+            AccessibleName = "Buka dokumentasi dan repositori proyek"
         };
-        RepoButton.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
-        RepoButton.Click += (s, e) => OpenRepository();
+        AppTheme.StyleSecondaryButton(RepoButton);
+        RepoButton.Click += (_, _) => OpenRepository();
 
         CloseButton = new Button
         {
             Text = "Tutup",
-            Width = 90,
+            Width = 92,
             Height = 36,
-            Dock = DockStyle.Right,
-            BackColor = Color.FromArgb(226, 232, 240),
-            ForeColor = Color.FromArgb(15, 23, 42),
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-            Cursor = Cursors.Hand
+            Anchor = AnchorStyles.Right | AnchorStyles.Top,
+            Margin = Padding.Empty,
+            TabIndex = 2,
+            DialogResult = DialogResult.Cancel,
+            AccessibleName = "Tutup jendela tentang"
         };
-        CloseButton.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
-        CloseButton.Click += (s, e) => CloseDialog();
+        AppTheme.StylePrimaryButton(CloseButton);
+        CloseButton.Click += (_, _) => CloseDialog();
+        CancelButton = CloseButton;
 
-        bottomPanel.Controls.Add(RepoButton);
-        bottomPanel.Controls.Add(GitHubButton);
-        bottomPanel.Controls.Add(CloseButton);
+        leftLinks.Controls.Add(GitHubButton);
+        leftLinks.Controls.Add(RepoButton);
+        bottomPanel.Controls.Add(leftLinks, 0, 0);
+        bottomPanel.Controls.Add(CloseButton, 1, 0);
 
         Controls.Add(contentPanel);
         Controls.Add(bottomPanel);
-        Controls.Add(headerPanel);
+        Controls.Add(headerCard);
     }
 
     public void OpenGitHubProfile()

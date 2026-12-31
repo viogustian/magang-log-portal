@@ -573,63 +573,6 @@ public class BackendApiClient
     }
 
     /// <summary>
-    /// Tests Gemini API key validity via POST /api/setup/test-gemini.
-    /// </summary>
-    public virtual async Task<TestGeminiResponse?> TestGeminiAsync(
-        string apiKey,
-        CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            var payload = new TestGeminiRequest { ApiKey = apiKey };
-            var jsonPayload = JsonSerializer.Serialize(payload, JsonOptions);
-            var content = new StringContent(jsonPayload, Encoding.UTF8, "application/json");
-
-            var response = await _httpClient.PostAsync($"{_baseUrl}/api/setup/test-gemini", content, cancellationToken);
-            if (!response.IsSuccessStatusCode)
-            {
-                return new TestGeminiResponse { Valid = false, Model = string.Empty };
-            }
-
-            var json = await response.Content.ReadAsStringAsync(cancellationToken);
-            return JsonSerializer.Deserialize<TestGeminiResponse>(json, JsonOptions)
-                   ?? new TestGeminiResponse { Valid = false };
-        }
-        catch (Exception)
-        {
-            return new TestGeminiResponse { Valid = false, Model = string.Empty };
-        }
-    }
-
-    /// <summary>
-    /// Fetches live available Gemini Flash models from Google AI Studio via GET /api/setup/gemini-models.
-    /// </summary>
-    public virtual async Task<GeminiModelsResponse?> GetGeminiModelsAsync(
-        string? apiKey = null,
-        CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            var url = string.IsNullOrWhiteSpace(apiKey)
-                ? $"{_baseUrl}/api/setup/gemini-models"
-                : $"{_baseUrl}/api/setup/gemini-models?api_key={Uri.EscapeDataString(apiKey)}";
-
-            var response = await _httpClient.GetAsync(url, cancellationToken);
-            if (!response.IsSuccessStatusCode)
-            {
-                return null;
-            }
-
-            var json = await response.Content.ReadAsStringAsync(cancellationToken);
-            return JsonSerializer.Deserialize<GeminiModelsResponse>(json, JsonOptions);
-        }
-        catch (Exception)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>
     /// Checks current MagangHub portal authentication session status via GET /api/portal/auth-status.
     /// </summary>
     public virtual async Task<PortalAuthStatusResponse?> GetPortalAuthStatusAsync(
@@ -751,23 +694,6 @@ public class BackendApiClient
         {
             var content = new StringContent("{}", Encoding.UTF8, "application/json");
             var response = await _httpClient.PostAsync($"{_baseUrl}/api/portal/cancel-login", content, cancellationToken);
-            return response.IsSuccessStatusCode;
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    /// <summary>
-    /// Deletes stored Gemini API key from environment and .env via POST /api/setup/delete-gemini-key.
-    /// </summary>
-    public virtual async Task<bool> DeleteGeminiKeyAsync(CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            var content = new StringContent("{}", Encoding.UTF8, "application/json");
-            var response = await _httpClient.PostAsync($"{_baseUrl}/api/setup/delete-gemini-key", content, cancellationToken);
             return response.IsSuccessStatusCode;
         }
         catch

@@ -273,7 +273,6 @@ public class SettingsFormTests
             Assert.Equal("agy", targetConfig.Llm.Provider);
             Assert.Equal(string.Empty, targetConfig.Llm.Model);
             Assert.Equal(240, targetConfig.Llm.TimeoutSeconds);
-            Assert.Null(targetConfig.Llm.ApiKey);
 
             var json = JsonSerializer.Serialize(targetConfig);
             using var doc = JsonDocument.Parse(json);
@@ -552,7 +551,6 @@ public class SettingsFormTests
             form.ApplyToConfig(req);
             Assert.Equal("agy", req.Llm.Provider);
             Assert.Equal("gemini-2.5-pro", req.Llm.Model);
-            Assert.Null(req.Llm.ApiKey);
         });
     }
 
