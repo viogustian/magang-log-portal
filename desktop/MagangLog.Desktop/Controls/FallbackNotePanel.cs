@@ -1,12 +1,13 @@
 using System.Drawing;
 using MagangLog.Desktop.Models;
 using MagangLog.Desktop.Services;
+using MagangLog.Desktop.Theme;
 
 namespace MagangLog.Desktop.Controls;
 
 /// <summary>
 /// Quick reflection note fallback panel (ADR-0003) displayed when today's evidence is empty
-/// or pipeline requires manual input (PERLU_INPUT/GATED).
+/// or requires manual input. Flows fluidly within 800x600 layouts using AppTheme tokens.
 /// </summary>
 public class FallbackNotePanel : Panel
 {
@@ -31,183 +32,207 @@ public class FallbackNotePanel : Panel
 
         Dock = DockStyle.Fill;
         AutoScroll = true;
-        BackColor = Color.FromArgb(248, 250, 252);
-        Padding = new Padding(24, 20, 24, 24);
+        BackColor = AppTheme.Canvas;
+        Padding = new Padding(AppTheme.SpaceLg, AppTheme.SpaceLg, AppTheme.SpaceLg, AppTheme.SpaceXl);
 
-        var mainLayout = new FlowLayoutPanel
+        var mainLayout = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
-            FlowDirection = FlowDirection.TopDown,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            WrapContents = false,
+            ColumnCount = 1,
             BackColor = Color.Transparent,
-            Width = 620
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
         };
+        mainLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 
-        // Notice / Alert Card
-        var noticeCard = new Panel
+        // Semantic Warning Notice Card (auto-sized so text wraps cleanly at narrow widths)
+        var noticeCard = new TableLayoutPanel
         {
-            Width = 600,
-            Height = 90,
-            BackColor = Color.FromArgb(254, 243, 199), // Amber-100
-            Margin = new Padding(0, 0, 0, 16),
-            Padding = new Padding(16, 12, 16, 12)
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1,
+            BackColor = AppTheme.Warning.Background,
+            BorderStyle = BorderStyle.FixedSingle,
+            Margin = new Padding(0, 0, 0, AppTheme.SpaceLg),
+            Padding = new Padding(AppTheme.SpaceLg, AppTheme.SpaceMd, AppTheme.SpaceLg, AppTheme.SpaceMd)
         };
+        noticeCard.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 
         var noticeTitle = new Label
         {
-            Text = "⚠️  Catatan Refleksi Cepat — Butuh Input Kegiatan",
-            Font = new Font("Segoe UI", 11f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(146, 64, 14), // Amber-800
-            Dock = DockStyle.Top,
-            Height = 24
+            Text = "Catatan Refleksi Cepat: Butuh Input Kegiatan",
+            Font = AppTheme.SectionHeading,
+            ForeColor = AppTheme.Warning.Ink,
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Margin = new Padding(0, 0, 0, AppTheme.SpaceXs)
         };
 
         var noticeDesc = new Label
         {
-            Text = "Bukti aktivitas otomatis hari ini belum tersedia atau sistem memerlukan input manual (ADR-0003). " +
-                   "Tuliskan ringkasan kegiatan, pembelajaran, atau kendala Anda di bawah untuk melanjutkan pipeline logbook.",
-            Font = new Font("Segoe UI", 9f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(180, 83, 9), // Amber-700
-            Dock = DockStyle.Fill
+            Text = "Bukti aktivitas otomatis hari ini belum tersedia atau sistem memerlukan input manual. " +
+                   "Tuliskan ringkasan kegiatan, pembelajaran, atau kendala Anda di bawah untuk melanjutkan penyusunan logbook.",
+            Font = AppTheme.BodyCompact,
+            ForeColor = AppTheme.Warning.Ink,
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Margin = Padding.Empty
         };
 
-        noticeCard.Controls.Add(noticeDesc);
         noticeCard.Controls.Add(noticeTitle);
+        noticeCard.Controls.Add(noticeDesc);
         mainLayout.Controls.Add(noticeCard);
 
-        // Category Group
-        var categoryGroup = new GroupBox
+        // Category Card
+        var categoryCard = new Panel
+        {
+            Dock = DockStyle.Fill,
+            Height = 68,
+            Padding = new Padding(AppTheme.SpaceMd, AppTheme.SpaceSm, AppTheme.SpaceMd, AppTheme.SpaceSm),
+            Margin = new Padding(0, 0, 0, AppTheme.SpaceMd)
+        };
+        AppTheme.StyleSurfaceCard(categoryCard, subtle: false);
+
+        var lblCategory = new Label
         {
             Text = "Kategori Catatan",
-            Width = 600,
-            Height = 68,
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(51, 65, 85),
-            Margin = new Padding(0, 0, 0, 12),
-            Padding = new Padding(12, 8, 12, 8)
+            Dock = DockStyle.Top,
+            Height = 20,
+            Font = AppTheme.CardTitle,
+            ForeColor = AppTheme.InkSecondary
         };
 
         CategoryComboBox = new ComboBox
         {
             DropDownStyle = ComboBoxStyle.DropDownList,
-            Dock = DockStyle.Fill,
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
-            Cursor = Cursors.Hand
+            Dock = DockStyle.Bottom,
+            Font = AppTheme.Body,
+            ForeColor = AppTheme.InkPrimary,
+            BackColor = AppTheme.Surface,
+            Cursor = Cursors.Hand,
+            AccessibleName = "Kategori Catatan"
         };
         CategoryComboBox.Items.AddRange(new object[] { "Aktivitas", "Pembelajaran", "Kendala" });
         CategoryComboBox.SelectedItem = "Aktivitas";
-        categoryGroup.Controls.Add(CategoryComboBox);
-        mainLayout.Controls.Add(categoryGroup);
+        categoryCard.Controls.Add(CategoryComboBox);
+        categoryCard.Controls.Add(lblCategory);
+        mainLayout.Controls.Add(categoryCard);
 
-        // Note Input Group
-        var noteGroup = new GroupBox
+        // Note Input Card
+        var noteCard = new Panel
+        {
+            Dock = DockStyle.Fill,
+            Height = 200,
+            Padding = new Padding(AppTheme.SpaceMd, AppTheme.SpaceSm, AppTheme.SpaceMd, AppTheme.SpaceSm),
+            Margin = new Padding(0, 0, 0, AppTheme.SpaceSm)
+        };
+        AppTheme.StyleSurfaceCard(noteCard, subtle: false);
+
+        var lblNote = new Label
         {
             Text = "Isi Catatan Refleksi Ringkas",
-            Width = 600,
-            Height = 200,
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(51, 65, 85),
-            Margin = new Padding(0, 0, 0, 10),
-            Padding = new Padding(12, 8, 12, 8)
+            Dock = DockStyle.Top,
+            Height = 22,
+            Font = AppTheme.CardTitle,
+            ForeColor = AppTheme.InkSecondary
         };
 
         NoteTextBox = new TextBox
         {
             Multiline = true,
             Dock = DockStyle.Fill,
+            BorderStyle = BorderStyle.FixedSingle,
             ScrollBars = ScrollBars.Vertical,
-            Font = new Font("Segoe UI", 10f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(15, 23, 42),
-            BackColor = Color.White
+            Font = AppTheme.Body,
+            ForeColor = AppTheme.InkPrimary,
+            BackColor = AppTheme.Surface,
+            AccessibleName = "Isi Catatan Refleksi Ringkas"
         };
-        NoteTextBox.TextChanged += (s, e) => UpdateCharCount();
+        NoteTextBox.TextChanged += (_, _) => UpdateCharCount();
 
         var noteBottomBar = new Panel
         {
             Dock = DockStyle.Bottom,
-            Height = 24,
+            Height = 22,
             BackColor = Color.Transparent
         };
 
         CharCountLabel = new Label
         {
             Text = "0 / 5000 karakter",
-            Font = new Font("Segoe UI", 8.5f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(100, 116, 139),
+            Font = AppTheme.Caption,
+            ForeColor = AppTheme.InkMuted,
             Dock = DockStyle.Right,
             AutoSize = true
         };
 
         noteBottomBar.Controls.Add(CharCountLabel);
-        noteGroup.Controls.Add(NoteTextBox);
-        noteGroup.Controls.Add(noteBottomBar);
-        mainLayout.Controls.Add(noteGroup);
+        noteCard.Controls.Add(NoteTextBox);
+        noteCard.Controls.Add(noteBottomBar);
+        noteCard.Controls.Add(lblNote);
+        mainLayout.Controls.Add(noteCard);
 
         // Error & Status Feedback Labels
         ErrorLabel = new Label
         {
             Text = "Catatan tidak boleh kosong.",
-            Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(220, 38, 38), // Red-600
-            Width = 600,
-            Height = 22,
+            Font = AppTheme.CaptionBold,
+            ForeColor = AppTheme.DangerText,
+            Dock = DockStyle.Fill,
+            AutoSize = true,
             Visible = false,
-            Margin = new Padding(0, 0, 0, 6)
+            Margin = new Padding(0, 0, 0, AppTheme.SpaceXs)
         };
         mainLayout.Controls.Add(ErrorLabel);
 
         StatusLabel = new Label
         {
-            Text = "Catatan berhasil dikirim!",
-            Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(22, 163, 74), // Green-600
-            Width = 600,
-            Height = 22,
+            Text = "Catatan berhasil disimpan.",
+            Font = AppTheme.CaptionBold,
+            ForeColor = AppTheme.Success.Ink,
+            Dock = DockStyle.Fill,
+            AutoSize = true,
             Visible = false,
-            Margin = new Padding(0, 0, 0, 6)
+            Margin = new Padding(0, 0, 0, AppTheme.SpaceXs)
         };
         mainLayout.Controls.Add(StatusLabel);
 
         // Action Buttons Bar
         var buttonsBar = new FlowLayoutPanel
         {
+            Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.LeftToRight,
-            Width = 600,
-            Height = 44,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true,
             BackColor = Color.Transparent,
-            Margin = new Padding(0, 8, 0, 0)
+            Margin = new Padding(0, AppTheme.SpaceSm, 0, 0)
         };
 
         SendNoteButton = new Button
         {
-            Text = "Kirim Catatan 🚀",
-            Width = 160,
-            Height = 38,
-            BackColor = Color.FromArgb(2, 132, 199), // Sky-600
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-            Cursor = Cursors.Hand,
-            Margin = new Padding(0, 0, 12, 0)
+            Text = "Simpan Catatan",
+            Height = 36,
+            AutoSize = true,
+            Padding = new Padding(AppTheme.SpaceLg, 0, AppTheme.SpaceLg, 0),
+            Margin = new Padding(0, 0, AppTheme.SpaceSm, AppTheme.SpaceSm)
         };
-        SendNoteButton.FlatAppearance.BorderSize = 0;
-        SendNoteButton.Click += async (s, e) => await SubmitNoteAsync();
+        AppTheme.StylePrimaryButton(SendNoteButton);
+        SendNoteButton.Click += async (_, _) => await SubmitNoteAsync();
 
         SwitchToEditorButton = new Button
         {
-            Text = "Buka Editor Draf Tetap 📝",
-            Width = 200,
-            Height = 38,
-            BackColor = Color.FromArgb(226, 232, 240), // Slate-200
-            ForeColor = Color.FromArgb(30, 41, 59), // Slate-800
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 9f, FontStyle.Regular),
-            Cursor = Cursors.Hand
+            Text = "Kembali ke Editor Draf",
+            Height = 36,
+            AutoSize = true,
+            Padding = new Padding(AppTheme.SpaceMd, 0, AppTheme.SpaceMd, 0),
+            Margin = new Padding(0, 0, 0, AppTheme.SpaceSm)
         };
-        SwitchToEditorButton.FlatAppearance.BorderSize = 0;
-        SwitchToEditorButton.Click += (s, e) => SwitchToEditor();
+        AppTheme.StyleSecondaryButton(SwitchToEditorButton);
+        SwitchToEditorButton.Click += (_, _) => SwitchToEditor();
 
         buttonsBar.Controls.Add(SendNoteButton);
         buttonsBar.Controls.Add(SwitchToEditorButton);
@@ -240,14 +265,7 @@ public class FallbackNotePanel : Panel
     {
         var count = NoteTextBox.Text.Length;
         CharCountLabel.Text = $"{count} / 5000 karakter";
-        if (count > 5000)
-        {
-            CharCountLabel.ForeColor = Color.FromArgb(220, 38, 38);
-        }
-        else
-        {
-            CharCountLabel.ForeColor = Color.FromArgb(100, 116, 139);
-        }
+        CharCountLabel.ForeColor = count > 5000 ? AppTheme.DangerText : AppTheme.InkMuted;
     }
 
     public void SwitchToEditor()
@@ -271,7 +289,7 @@ public class FallbackNotePanel : Panel
         }
 
         SendNoteButton.Enabled = false;
-        SendNoteButton.Text = "Mengirim...";
+        SendNoteButton.Text = "Menyimpan...";
 
         try
         {
@@ -286,7 +304,7 @@ public class FallbackNotePanel : Panel
             if (res != null && res.Success)
             {
                 NoteTextBox.Text = string.Empty;
-                StatusLabel.Text = "Catatan berhasil disimpan! Pipeline sedang diperbarui...";
+                StatusLabel.Text = "Catatan berhasil disimpan. Pipeline sedang diperbarui...";
                 StatusLabel.Visible = true;
                 OnNoteSubmitted?.Invoke();
                 return true;
@@ -305,7 +323,7 @@ public class FallbackNotePanel : Panel
         finally
         {
             SendNoteButton.Enabled = true;
-            SendNoteButton.Text = "Kirim Catatan 🚀";
+            SendNoteButton.Text = "Simpan Catatan";
         }
     }
 }

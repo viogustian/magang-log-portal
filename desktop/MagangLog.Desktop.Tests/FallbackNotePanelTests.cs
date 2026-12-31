@@ -21,8 +21,34 @@ public class FallbackNotePanelTests
         Assert.Empty(panel.NoteTextBox.Text);
 
         Assert.NotNull(panel.SendNoteButton);
+        Assert.Equal("Simpan Catatan", panel.SendNoteButton.Text);
         Assert.NotNull(panel.SwitchToEditorButton);
+        Assert.Equal("Kembali ke Editor Draf", panel.SwitchToEditorButton.Text);
         Assert.False(panel.ErrorLabel.Visible);
+
+        // Verify zero em dashes and zero non-ASCII emojis in visible copy
+        var table = panel.Controls.OfType<TableLayoutPanel>().Single();
+        var noticeLabels = table.Controls.OfType<TableLayoutPanel>().First().Controls.OfType<Label>().ToList();
+        Assert.Contains(noticeLabels, l => l.Text == "Catatan Refleksi Cepat: Butuh Input Kegiatan");
+        Assert.All(noticeLabels, l => Assert.DoesNotContain("\u2014", l.Text));
+        Assert.All(noticeLabels, l => Assert.DoesNotContain("ADR-", l.Text));
+        Assert.DoesNotContain(panel.SendNoteButton.Text, c => c > 127);
+        Assert.DoesNotContain(panel.SwitchToEditorButton.Text, c => c > 127);
+    }
+
+    [Fact]
+    public void TestFallbackNotePanel_FlowsFluentlyAtNarrowWidth()
+    {
+        using var panel = new FallbackNotePanel { Size = new System.Drawing.Size(460, 500) };
+        panel.CreateControl();
+        panel.PerformLayout();
+
+        var mainTable = panel.Controls.OfType<TableLayoutPanel>().Single();
+        Assert.True(mainTable.Width <= panel.ClientSize.Width);
+        foreach (Control child in mainTable.Controls)
+        {
+            Assert.True(child.Right <= mainTable.Width + 2, $"Control '{child.Text}' overflowed narrow width.");
+        }
     }
 
     [Theory]

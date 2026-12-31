@@ -1,16 +1,20 @@
 using System.Drawing;
 using MagangLog.Desktop.Models;
 using MagangLog.Desktop.Services;
+using MagangLog.Desktop.Theme;
 
 namespace MagangLog.Desktop.Controls;
 
 /// <summary>
-/// Daily logbook draft reviewer and inline editor with real-time character limit enforcement,
-/// local draft saving, AI draft regeneration, and portal submission coordination.
+/// Focal daily logbook draft reviewer and inline editor built on the Editorial Civic Workbench
+/// theme. Flows fluidly at 800x600 without fixed 600px/620px interior widths.
 /// </summary>
 public class DraftEditorPanel : Panel
 {
     private readonly BackendApiClient _apiClient;
+
+    public const string DefaultProgressText =
+        "Tahapan pengiriman: 1. Isi formulir, 2. Kirim ke portal, 3. Verifikasi halaman";
 
     public ComboBox KehadiranComboBox { get; }
     public TextBox AktivitasTextBox { get; }
@@ -29,109 +33,113 @@ public class DraftEditorPanel : Panel
     public Label ProgressStepLabel { get; }
 
     public EntryDetailResponse? CurrentEntry { get; private set; }
+    public Action<string, string>? ErrorNotifier { get; set; }
 
     public event Action? OnDraftUpdated;
 
     public DraftEditorPanel(BackendApiClient? apiClient = null)
     {
         _apiClient = apiClient ?? new BackendApiClient();
+        ErrorNotifier = (title, message) => MessageBox.Show(
+            message,
+            title,
+            MessageBoxButtons.OK,
+            MessageBoxIcon.Warning);
 
         Dock = DockStyle.Fill;
         AutoScroll = true;
-        BackColor = Color.FromArgb(248, 250, 252);
-        Padding = new Padding(20, 16, 20, 24);
+        BackColor = AppTheme.Canvas;
+        Padding = new Padding(AppTheme.SpaceLg, AppTheme.SpaceLg, AppTheme.SpaceLg, AppTheme.SpaceXl);
 
-        // Container with fixed vertical flow
-        var mainContainer = new FlowLayoutPanel
+        var mainContainer = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
-            FlowDirection = FlowDirection.TopDown,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            WrapContents = false,
+            ColumnCount = 1,
             BackColor = Color.Transparent,
-            Width = 620
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
         };
+        mainContainer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 
         // Header Title
         var lblHeader = new Label
         {
             Text = "Draf Logbook Harian",
-            Font = new Font(Font.FontFamily, 12f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(15, 23, 42),
+            Font = AppTheme.SectionHeading,
+            ForeColor = AppTheme.InkPrimary,
             AutoSize = true,
-            Margin = new Padding(0, 0, 0, 12)
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 0, AppTheme.SpaceMd)
         };
         mainContainer.Controls.Add(lblHeader);
 
-        // 1. Kehadiran GroupBox
-        var gbKehadiran = new GroupBox
+        // 1. Kehadiran Card
+        var kehadiranCard = CreateSurfaceCard(height: 68);
+        var lblKehadiran = new Label
         {
             Text = "Status Kehadiran",
-            Width = 600,
-            Height = 65,
-            Font = new Font(Font.FontFamily, 9.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(51, 65, 85),
-            Margin = new Padding(0, 0, 0, 10),
-            Padding = new Padding(12, 8, 12, 8)
+            Font = AppTheme.CardTitle,
+            ForeColor = AppTheme.InkSecondary,
+            Dock = DockStyle.Top,
+            Height = 20
         };
         KehadiranComboBox = new ComboBox
         {
             DropDownStyle = ComboBoxStyle.DropDownList,
-            Dock = DockStyle.Fill,
-            Font = new Font(Font.FontFamily, 9.5f, FontStyle.Regular),
-            Cursor = Cursors.Hand
+            Dock = DockStyle.Bottom,
+            Font = AppTheme.Body,
+            ForeColor = AppTheme.InkPrimary,
+            BackColor = AppTheme.Surface,
+            Cursor = Cursors.Hand,
+            AccessibleName = "Status Kehadiran"
         };
         KehadiranComboBox.Items.AddRange(new object[] { "Hadir", "Izin", "Sakit", "Cuti" });
         KehadiranComboBox.SelectedItem = "Hadir";
-        gbKehadiran.Controls.Add(KehadiranComboBox);
-        mainContainer.Controls.Add(gbKehadiran);
+        kehadiranCard.Controls.Add(KehadiranComboBox);
+        kehadiranCard.Controls.Add(lblKehadiran);
+        mainContainer.Controls.Add(kehadiranCard);
 
-        // 2. Aktivitas Utama GroupBox
-        AktivitasTextBox = CreateMultilineTextBox();
+        // 2. Aktivitas Utama Card
+        AktivitasTextBox = CreateMultilineTextBox("Aktivitas Utama");
         AktivitasCharCountLabel = CreateCharCountLabel();
-        var gbAktivitas = CreateFieldGroupBox(
+        mainContainer.Controls.Add(CreateFieldCard(
             "Aktivitas Utama (Minimal 100 karakter)",
             AktivitasTextBox,
-            AktivitasCharCountLabel
-        );
-        mainContainer.Controls.Add(gbAktivitas);
+            AktivitasCharCountLabel));
 
-        // 3. Pembelajaran GroupBox
-        PembelajaranTextBox = CreateMultilineTextBox();
+        // 3. Pembelajaran Card
+        PembelajaranTextBox = CreateMultilineTextBox("Pembelajaran dan Refleksi");
         PembelajaranCharCountLabel = CreateCharCountLabel();
-        var gbPembelajaran = CreateFieldGroupBox(
+        mainContainer.Controls.Add(CreateFieldCard(
             "Pembelajaran / Refleksi (Minimal 100 karakter)",
             PembelajaranTextBox,
-            PembelajaranCharCountLabel
-        );
-        mainContainer.Controls.Add(gbPembelajaran);
+            PembelajaranCharCountLabel));
 
-        // 4. Kendala & Solusi GroupBox
-        KendalaTextBox = CreateMultilineTextBox();
+        // 4. Kendala & Solusi Card
+        KendalaTextBox = CreateMultilineTextBox("Kendala dan Solusi");
         KendalaCharCountLabel = CreateCharCountLabel();
-        var gbKendala = CreateFieldGroupBox(
+        mainContainer.Controls.Add(CreateFieldCard(
             "Kendala & Solusi (Minimal 100 karakter)",
             KendalaTextBox,
-            KendalaCharCountLabel
-        );
-        mainContainer.Controls.Add(gbKendala);
+            KendalaCharCountLabel));
 
-        // Hook TextChanged events for live character counting and gate validation
+        // Live character count & validation
         AktivitasTextBox.TextChanged += (_, _) => UpdateValidationState();
         PembelajaranTextBox.TextChanged += (_, _) => UpdateValidationState();
         KendalaTextBox.TextChanged += (_, _) => UpdateValidationState();
 
-        // 5. Actions Bar
+        // 5. Actions Bar (fluid wrap so buttons never clip at 800x600)
         var actionsPanel = new FlowLayoutPanel
         {
-            Width = 600,
-            Height = 44,
+            Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.LeftToRight,
-            AutoSize = false,
-            WrapContents = false,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true,
             BackColor = Color.Transparent,
-            Margin = new Padding(0, 6, 0, 8)
+            Margin = new Padding(0, AppTheme.SpaceXs, 0, AppTheme.SpaceSm)
         };
 
         SaveDraftButton = new Button
@@ -139,47 +147,33 @@ public class DraftEditorPanel : Panel
             Text = "Simpan Draf",
             Height = 36,
             AutoSize = true,
-            Padding = new Padding(14, 0, 14, 0),
-            BackColor = Color.White,
-            ForeColor = Color.FromArgb(30, 41, 59),
-            FlatStyle = FlatStyle.Flat,
-            Cursor = Cursors.Hand,
-            Margin = new Padding(0, 0, 8, 0),
-            Font = new Font(Font.FontFamily, 9.5f, FontStyle.Regular)
+            Padding = new Padding(AppTheme.SpaceMd, 0, AppTheme.SpaceMd, 0),
+            Margin = new Padding(0, 0, AppTheme.SpaceSm, AppTheme.SpaceSm)
         };
-        SaveDraftButton.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+        AppTheme.StyleSecondaryButton(SaveDraftButton);
         SaveDraftButton.Click += async (_, _) => await SaveDraftAsync();
 
         RegenerateDraftButton = new Button
         {
-            Text = "Regenerate Draf (Gemini)",
+            Text = "Buat Ulang Draf (agy)",
             Height = 36,
             AutoSize = true,
-            Padding = new Padding(14, 0, 14, 0),
-            BackColor = Color.White,
-            ForeColor = Color.FromArgb(30, 41, 59),
-            FlatStyle = FlatStyle.Flat,
-            Cursor = Cursors.Hand,
-            Margin = new Padding(0, 0, 8, 0),
-            Font = new Font(Font.FontFamily, 9.5f, FontStyle.Regular)
+            Padding = new Padding(AppTheme.SpaceMd, 0, AppTheme.SpaceMd, 0),
+            Margin = new Padding(0, 0, AppTheme.SpaceSm, AppTheme.SpaceSm)
         };
-        RegenerateDraftButton.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+        AppTheme.StyleSecondaryButton(RegenerateDraftButton);
         RegenerateDraftButton.Click += async (_, _) => await RegenerateDraftAsync();
 
         ApproveAndSubmitButton = new Button
         {
-            Text = "Setujui & Kirim ke Portal 🚀",
+            Text = "Setujui & Kirim ke Portal",
             Height = 36,
             AutoSize = true,
-            Padding = new Padding(16, 0, 16, 0),
-            BackColor = Color.FromArgb(16, 185, 129),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Cursor = Cursors.Hand,
-            Enabled = false,
-            Font = new Font(Font.FontFamily, 9.5f, FontStyle.Bold)
+            Padding = new Padding(AppTheme.SpaceLg, 0, AppTheme.SpaceLg, 0),
+            Margin = new Padding(0, 0, 0, AppTheme.SpaceSm),
+            Enabled = false
         };
-        ApproveAndSubmitButton.FlatAppearance.BorderSize = 0;
+        AppTheme.StyleAccentButton(ApproveAndSubmitButton);
         ApproveAndSubmitButton.Click += async (_, _) => await ApproveAndSubmitAsync();
 
         actionsPanel.Controls.Add(SaveDraftButton);
@@ -187,13 +181,13 @@ public class DraftEditorPanel : Panel
         actionsPanel.Controls.Add(ApproveAndSubmitButton);
         mainContainer.Controls.Add(actionsPanel);
 
-        // 6. Progress Bar and Step Label
+        // 6. Structured Progress Bar and Step Readout
         var progressContainer = new Panel
         {
-            Width = 600,
+            Dock = DockStyle.Fill,
             Height = 44,
             BackColor = Color.Transparent,
-            Margin = new Padding(0, 4, 0, 16)
+            Margin = new Padding(0, AppTheme.SpaceXs, 0, AppTheme.SpaceMd)
         };
 
         SubmissionProgressBar = new ProgressBar
@@ -209,9 +203,9 @@ public class DraftEditorPanel : Panel
         {
             Dock = DockStyle.Bottom,
             Height = 28,
-            Text = "Tahapan Pengiriman: Mengisi Formulir → Mengirim → Memverifikasi Halaman",
-            Font = new Font(Font.FontFamily, 8.5f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(100, 116, 139),
+            Text = DefaultProgressText,
+            Font = AppTheme.Caption,
+            ForeColor = AppTheme.InkSecondary,
             TextAlign = ContentAlignment.MiddleLeft,
             Visible = false
         };
@@ -222,20 +216,34 @@ public class DraftEditorPanel : Panel
 
         Controls.Add(mainContainer);
 
-        // Initial validation check
         UpdateValidationState();
     }
 
-    private static TextBox CreateMultilineTextBox()
+    private static Panel CreateSurfaceCard(int height)
+    {
+        var card = new Panel
+        {
+            Dock = DockStyle.Fill,
+            Height = height,
+            Padding = new Padding(AppTheme.SpaceMd, AppTheme.SpaceSm, AppTheme.SpaceMd, AppTheme.SpaceSm),
+            Margin = new Padding(0, 0, 0, AppTheme.SpaceMd)
+        };
+        AppTheme.StyleSurfaceCard(card, subtle: false);
+        return card;
+    }
+
+    private static TextBox CreateMultilineTextBox(string accessibleName)
     {
         return new TextBox
         {
             Multiline = true,
             ScrollBars = ScrollBars.Vertical,
             Dock = DockStyle.Fill,
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(15, 23, 42),
-            BackColor = Color.White
+            BorderStyle = BorderStyle.FixedSingle,
+            Font = AppTheme.Body,
+            ForeColor = AppTheme.InkPrimary,
+            BackColor = AppTheme.Surface,
+            AccessibleName = accessibleName
         };
     }
 
@@ -244,41 +252,43 @@ public class DraftEditorPanel : Panel
         return new Label
         {
             Dock = DockStyle.Bottom,
-            Height = 22,
+            Height = 20,
             Text = "(0/5000 karakter)",
-            Font = new Font("Segoe UI", 8.5f, FontStyle.Regular),
-            ForeColor = Color.Red,
+            Font = AppTheme.Caption,
+            ForeColor = AppTheme.DangerText,
             TextAlign = ContentAlignment.MiddleRight
         };
     }
 
-    private static GroupBox CreateFieldGroupBox(string title, TextBox textBox, Label charCountLabel)
+    private static Panel CreateFieldCard(string title, TextBox textBox, Label charCountLabel)
     {
-        var gb = new GroupBox
+        var card = CreateSurfaceCard(height: 152);
+
+        var header = new Label
         {
             Text = title,
-            Width = 600,
-            Height = 150,
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(51, 65, 85),
-            Margin = new Padding(0, 0, 0, 10),
-            Padding = new Padding(10, 8, 10, 6)
+            Dock = DockStyle.Top,
+            Height = 22,
+            Font = AppTheme.CardTitle,
+            ForeColor = AppTheme.InkSecondary
         };
 
-        var container = new Panel
+        var body = new Panel
         {
             Dock = DockStyle.Fill,
-            BackColor = Color.Transparent
+            BackColor = Color.Transparent,
+            Padding = new Padding(0, AppTheme.SpaceXs, 0, 0)
         };
-        container.Controls.Add(textBox);
-        container.Controls.Add(charCountLabel);
+        body.Controls.Add(textBox);
+        body.Controls.Add(charCountLabel);
 
-        gb.Controls.Add(container);
-        return gb;
+        card.Controls.Add(body);
+        card.Controls.Add(header);
+        return card;
     }
 
     /// <summary>
-    /// Update live character counts, warning colors, and submit button enable status.
+    /// Update live character counts, WCAG AA threshold colors, and submit button enable status.
     /// </summary>
     public void UpdateValidationState()
     {
@@ -286,13 +296,10 @@ public class DraftEditorPanel : Panel
         UpdateCounter(PembelajaranTextBox.Text, PembelajaranCharCountLabel);
         UpdateCounter(KendalaTextBox.Text, KendalaCharCountLabel);
 
-        var canApprove = CharacterCounterHelper.CanApprove(
+        ApproveAndSubmitButton.Enabled = CharacterCounterHelper.CanApprove(
             AktivitasTextBox.Text,
             PembelajaranTextBox.Text,
-            KendalaTextBox.Text
-        );
-
-        ApproveAndSubmitButton.Enabled = canApprove;
+            KendalaTextBox.Text);
     }
 
     private static void UpdateCounter(string text, Label label)
@@ -355,20 +362,16 @@ public class DraftEditorPanel : Panel
                 return true;
             }
 
-            MessageBox.Show(
-                "Gagal menyimpan draf logbook. Pastikan seluruh kolom terisi.",
-                "Peringatan",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Warning);
+            ErrorNotifier?.Invoke(
+                "Gagal Menyimpan Draf",
+                "Gagal menyimpan draf logbook. Pastikan seluruh kolom terisi.");
             return false;
         }
         catch (Exception ex)
         {
-            MessageBox.Show(
-                $"Terjadi kesalahan saat menyimpan draf: {ex.Message}",
-                "Kesalahan",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Error);
+            ErrorNotifier?.Invoke(
+                "Kesalahan Menyimpan Draf",
+                $"Terjadi kesalahan saat menyimpan draf: {ex.Message}");
             return false;
         }
         finally
@@ -378,7 +381,7 @@ public class DraftEditorPanel : Panel
     }
 
     /// <summary>
-    /// Request fresh Gemini AI draft via POST /api/entry/draft.
+    /// Request fresh Antigravity CLI (agy) draft via POST /api/entry/draft (fail-closed).
     /// </summary>
     public async Task<bool> RegenerateDraftAsync(string? workDate = null)
     {
@@ -394,20 +397,17 @@ public class DraftEditorPanel : Panel
                 return true;
             }
 
-            MessageBox.Show(
-                "Gagal menyusun ulang draf dengan Gemini. Pastikan koneksi backend aktif.",
-                "Peringatan",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Warning);
+            var detail = !string.IsNullOrWhiteSpace(res?.ErrorMessage)
+                ? res.ErrorMessage
+                : "Gagal menyusun ulang draf dengan Antigravity CLI (agy). Pastikan backend aktif dan agy sudah login.";
+            ErrorNotifier?.Invoke("Gagal Menyusun Ulang Draf", detail);
             return false;
         }
         catch (Exception ex)
         {
-            MessageBox.Show(
-                $"Terjadi kesalahan saat menyusun ulang draf: {ex.Message}",
-                "Kesalahan",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Error);
+            ErrorNotifier?.Invoke(
+                "Kesalahan Menyusun Ulang Draf",
+                $"Terjadi kesalahan saat menyusun ulang draf melalui Antigravity CLI (agy): {ex.Message}");
             return false;
         }
         finally
@@ -423,20 +423,17 @@ public class DraftEditorPanel : Panel
     {
         if (!CharacterCounterHelper.CanApprove(AktivitasTextBox.Text, PembelajaranTextBox.Text, KendalaTextBox.Text))
         {
-            MessageBox.Show(
-                "Kolom Aktivitas, Pembelajaran, dan Kendala harus memiliki panjang minimal 100 karakter sebelum disetujui.",
+            ErrorNotifier?.Invoke(
                 "Validasi Belum Terpenuhi",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Warning);
+                "Kolom Aktivitas, Pembelajaran, dan Kendala harus memiliki panjang minimal 100 karakter sebelum disetujui.");
             return false;
         }
 
         var targetDate = workDate ?? CurrentEntry?.WorkDate;
-        SetSubmissionProgress(33, "Tahap 1/3: Mengisi Formulir...");
+        SetSubmissionProgress(33, "Tahap 1/3: Mengisi formulir...");
 
         try
         {
-            // First save edits to ensure ledger is in sync
             var saveReq = new EditEntryRequest
             {
                 WorkDate = targetDate,
@@ -447,31 +444,27 @@ public class DraftEditorPanel : Panel
             };
             await _apiClient.EditEntryAsync(saveReq);
 
-            SetSubmissionProgress(66, "Tahap 2/3: Mengirim Logbook ke Portal...");
+            SetSubmissionProgress(66, "Tahap 2/3: Mengirim logbook ke portal...");
 
             var res = await _apiClient.ApproveEntryAsync(targetDate);
             if (res != null && res.Success)
             {
-                SetSubmissionProgress(100, "Tahap 3/3: Memverifikasi Halaman Portal Selesai ✅");
+                SetSubmissionProgress(100, "Tahap 3/3: Verifikasi halaman portal selesai");
                 OnDraftUpdated?.Invoke();
                 return true;
             }
 
             var errMsg = res?.ErrorMessage ?? "Backend mengembalikan status gagal.";
-            MessageBox.Show(
-                $"Gagal mengirim logbook ke portal Monev Kemnaker:\n{errMsg}",
+            ErrorNotifier?.Invoke(
                 "Pengiriman Gagal",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Error);
+                $"Gagal mengirim logbook ke portal Monev Kemnaker:\n{errMsg}");
             return false;
         }
         catch (Exception ex)
         {
-            MessageBox.Show(
-                $"Terjadi kesalahan koneksi saat pengiriman: {ex.Message}",
+            ErrorNotifier?.Invoke(
                 "Kesalahan Jaringan",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Error);
+                $"Terjadi kesalahan koneksi saat pengiriman: {ex.Message}");
             return false;
         }
         finally
