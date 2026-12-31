@@ -1,11 +1,14 @@
+import logging
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from magang_log.settings import (
     AppConfig,
     AppSourceSettings,
     ConfigurationError,
+    LLMSettings,
     load_config,
     normalize_workdays,
 )
@@ -19,7 +22,12 @@ def test_default_config() -> None:
     assert cfg.rules.min_chars == 100
     assert cfg.rules.max_chars == 5000
     assert cfg.review.mode == "review"
-    assert cfg.llm.provider == "gemini"
+    assert cfg.llm.provider == "agy"
+    assert cfg.llm.model == ""
+    assert cfg.llm.timeout_seconds == 120
+    assert cfg.llm.max_input_tokens == 6000
+    assert cfg.llm.daily_token_budget == 20000
+    assert not hasattr(cfg.llm, "temperature")
     assert cfg.sources.git.enabled is True
     assert cfg.sources.notes.enabled is True
     assert cfg.sources.browser.enabled is False
@@ -41,9 +49,9 @@ rules:
 review:
   mode: review
 llm:
-  provider: gemini
-  model: "gemini-2.5-flash"
-  temperature: 0.3
+  provider: agy
+  model: "gemini-4-neon-high"
+  timeout_seconds: 90
   max_input_tokens: 5000
   daily_token_budget: 15000
 sources:
@@ -70,6 +78,9 @@ retention_days:
     cfg = load_config(config_file, root_dir=tmp_path)
     assert cfg.portal.headless is False
     assert cfg.rules.min_chars == 120
+    assert cfg.llm.provider == "agy"
+    assert cfg.llm.model == "gemini-4-neon-high"
+    assert cfg.llm.timeout_seconds == 90
     assert cfg.sources.git.include_diff is True
     assert cfg.retention_days.evidence == 7
     # Path evaluation checks
@@ -187,5 +198,130 @@ sources:
     assert cfg.sources.app.enabled is False
     assert cfg.sources.app.work_profile is None
     assert cfg.sources.app.recent_dir is None
+
+
+def test_llm_settings_validation_rules() -> None:
+    with pytest.raises(ValidationError):
+        LLMSettings(timeout_seconds=0)
+    with pytest.raises(ValidationError):
+        LLMSettings(timeout_seconds=-10)
+    with pytest.raises(ValidationError):
+        LLMSettings(provider="gemini")  # type: ignore[arg-type]
+    with pytest.raises(ValidationError):
+        LLMSettings(temperature=0.2)  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize(
+    "legacy_model",
+    [
+        "gemini-3.5-flash",
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-2.0-flash",
+        "gemini-2.0-flash-exp",
+        "gemini-1.5-flash",
+        "gemini-flash-latest",
+        "gemini-3.7-flash",
+        "gemini-3.8-flash",
+        "gemini-2.5-pro",
+        "gemini-1.5-pro",
+        "gemini-pro-latest",
+    ],
+)
+def test_load_config_normalizes_legacy_gemini_llm_settings_with_warning(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    legacy_model: str,
+) -> None:
+    config_file = tmp_path / "config.yaml"
+    config_file.write_text(
+        f"""
+llm:
+  provider: Gemini
+  model: "{legacy_model}"
+  temperature: 0.3
+  max_input_tokens: 4500
+  daily_token_budget: 12000
+""",
+        encoding="utf-8",
+    )
+
+    with caplog.at_level(logging.WARNING, logger="magang_log.settings"):
+        cfg = load_config(config_file, root_dir=tmp_path)
+
+    assert cfg.llm.provider == "agy"
+    assert cfg.llm.model == ""
+    assert cfg.llm.timeout_seconds == 120
+    assert cfg.llm.max_input_tokens == 4500
+    assert cfg.llm.daily_token_budget == 12000
+    assert not hasattr(cfg.llm, "temperature")
+
+    warnings_text = "\n".join(rec.getMessage() for rec in caplog.records)
+    assert "provider" in warnings_text.lower()
+    assert legacy_model in warnings_text
+    assert "temperature" in warnings_text.lower()
+
+
+def test_load_config_preserves_valid_agy_model_without_warning(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    config_file = tmp_path / "config.yaml"
+    config_file.write_text(
+        """
+llm:
+  provider: agy
+  model: "claude-sonnet-5-5-medium"
+""",
+        encoding="utf-8",
+    )
+
+    with caplog.at_level(logging.WARNING, logger="magang_log.settings"):
+        cfg = load_config(config_file, root_dir=tmp_path)
+
+    assert cfg.llm.provider == "agy"
+    assert cfg.llm.model == "claude-sonnet-5-5-medium"
+    assert cfg.llm.timeout_seconds == 120
+    assert caplog.records == []
+
+
+def test_load_config_rejects_unknown_llm_keys_and_invalid_provider(tmp_path: Path) -> None:
+    typo_file = tmp_path / "typo.yaml"
+    typo_file.write_text(
+        """
+llm:
+  provider: agy
+  temperatuer: 0.2
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigurationError) as exc_typo:
+        load_config(typo_file, root_dir=tmp_path)
+    assert "llm.temperatuer" in str(exc_typo.value)
+
+    bad_provider_file = tmp_path / "provider.yaml"
+    bad_provider_file.write_text(
+        """
+llm:
+  provider: openai
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigurationError) as exc_provider:
+        load_config(bad_provider_file, root_dir=tmp_path)
+    assert "llm.provider" in str(exc_provider.value)
+
+
+def test_config_example_yaml_uses_clean_agy_defaults() -> None:
+    example_path = Path(__file__).resolve().parents[2] / "config" / "config.example.yaml"
+    raw = example_path.read_text(encoding="utf-8")
+    assert "gemini" not in raw.lower()
+    assert "ai studio" not in raw.lower()
+    assert "temperature" not in raw.lower()
+
+    cfg = load_config(example_path, root_dir=example_path.parents[1])
+    assert cfg.llm.provider == "agy"
+    assert cfg.llm.model == ""
+    assert cfg.llm.timeout_seconds == 120
 
 
