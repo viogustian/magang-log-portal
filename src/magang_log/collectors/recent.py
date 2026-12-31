@@ -272,13 +272,10 @@ class RecentItemsScanner:
             if entry.suffix.lower() != ".lnk":
                 continue
 
-            # Strict opt-in allowlist gating sebelum membuka atau membaca isi berkas
-            # Pintasan Windows Recent umumnya bernama <nama_berkas>.<ext>.lnk
-            stem = entry.stem
-            pre_ext = Path(stem).suffix.lower()
-            if pre_ext not in allowed_extensions:
-                continue
-
+            # Pada Windows 10/11 default, pintasan Recent sering tidak mencantumkan ekstensi
+            # target (mis. Book1.lnk -> Book1.xlsx atau Laporan.final.lnk -> Laporan.final.docx).
+            # Baca metadata pintasan .lnk saja (tanpa membuka berkas target), lalu terapkan
+            # strict opt-in allowlist gating pada target_ext.
             info = parse_lnk(entry)
             if info is None or not info.target_path:
                 continue

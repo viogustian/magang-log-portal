@@ -421,6 +421,64 @@ public class MainDashboardFormTests
     }
 
     [Fact]
+    public async Task TestRunPipelineManualAsync_SurfacesBackend502DetailWithoutFalseOffline()
+    {
+        var statusJson = """
+        {
+            "target_date": "2026-12-31",
+            "status": "PERLU_INPUT",
+            "is_workday": true,
+            "is_holiday": false,
+            "has_submitted_entry": false,
+            "needs_user_action": true
+        }
+        """;
+
+        var handler = new MockHttpMessageHandler(req =>
+        {
+            if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath.Contains("/api/entry/draft"))
+            {
+                return new HttpResponseMessage(System.Net.HttpStatusCode.BadGateway)
+                {
+                    Content = new StringContent("""{"detail": "Eksekusi agy CLI gagal: model tidak valid"}""", System.Text.Encoding.UTF8, "application/json")
+                };
+            }
+            if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath.Contains("/api/status/today"))
+            {
+                return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                {
+                    Content = new StringContent(statusJson, System.Text.Encoding.UTF8, "application/json")
+                };
+            }
+            return new HttpResponseMessage(System.Net.HttpStatusCode.NotFound);
+        });
+
+        var client = new BackendApiClient(new HttpClient(handler));
+
+        MainDashboardForm? form = null;
+        RunSta(() =>
+        {
+            form = new MainDashboardForm(client);
+        });
+
+        try
+        {
+            string? capturedNotice = null;
+            form!.NoticeShower = msg => capturedNotice = msg;
+
+            await form.RunPipelineManualAsync();
+
+            Assert.NotNull(capturedNotice);
+            Assert.Contains("model tidak valid", capturedNotice);
+            Assert.False(form.StatusBanner.IsOffline);
+        }
+        finally
+        {
+            form?.Dispose();
+        }
+    }
+
+    [Fact]
     public async Task TestRefreshStatusAsync_SwitchesToFallbackNoteModeWhenPerluInput()
     {
         var statusJson = """

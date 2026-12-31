@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, Literal, Sequence
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from ._paths import find_app_root
 from .workprofile import WorkProfile
@@ -101,6 +101,8 @@ class ReviewSettings(StrictBaseModel):
 LEGACY_GEMINI_API_MODELS: frozenset[str] = frozenset(
     {
         "gemini-3.5-flash",
+        "gemini-3.6-flash",
+        "gemini-3.1-flash-lite",
         "gemini-2.5-flash",
         "gemini-2.5-flash-lite",
         "gemini-2.0-flash",
@@ -115,6 +117,21 @@ LEGACY_GEMINI_API_MODELS: frozenset[str] = frozenset(
     }
 )
 
+_LEGACY_GEMINI_API_MODEL_RE = re.compile(
+    r"^gemini-(?:[123]\.\d+(?:-[a-z0-9._-]+)?|flash(?:-[a-z0-9._-]+)?|pro(?:-latest|-vision)?)$",
+    re.IGNORECASE,
+)
+
+
+def is_legacy_gemini_api_model(model: str) -> bool:
+    """True jika ID model merupakan model Google AI Studio / Gemini REST API lama (bukan agy CLI)."""
+    normalized = model.strip().lower()
+    if normalized.startswith("models/"):
+        normalized = normalized[len("models/") :]
+    if not normalized:
+        return False
+    return normalized in LEGACY_GEMINI_API_MODELS or bool(_LEGACY_GEMINI_API_MODEL_RE.match(normalized))
+
 
 class LLMSettings(StrictBaseModel):
     provider: Literal["agy"] = "agy"
@@ -122,6 +139,20 @@ class LLMSettings(StrictBaseModel):
     timeout_seconds: int = Field(default=120, gt=0)
     max_input_tokens: int = 6000
     daily_token_budget: int = 20000
+
+    @field_validator("model", mode="before")
+    @classmethod
+    def _normalize_model(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            cleaned = value.strip()
+            if is_legacy_gemini_api_model(cleaned):
+                logger.warning(
+                    "Model API Gemini lama %r tidak didukung agy CLI dan dinormalisasi otomatis ke '' (Auto).",
+                    cleaned,
+                )
+                return ""
+            return cleaned
+        return value
 
 
 def _normalize_legacy_llm_settings(parsed: dict[str, Any], target_file: Path) -> None:
@@ -140,7 +171,7 @@ def _normalize_legacy_llm_settings(parsed: dict[str, Any], target_file: Path) ->
         )
 
     raw_model = llm_raw.get("model")
-    if isinstance(raw_model, str) and raw_model.strip().lower() in LEGACY_GEMINI_API_MODELS:
+    if isinstance(raw_model, str) and is_legacy_gemini_api_model(raw_model):
         llm_raw["model"] = ""
         logger.warning(
             "Konfigurasi lama di %s: `llm.model: %s` (model API Gemini) dinormalisasi otomatis ke '' (Auto).",

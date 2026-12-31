@@ -174,7 +174,7 @@ public class MainDashboardForm : Form
         SettingsDialogShower = form => form.ShowDialog(this);
         NoticeShower = message => MessageBox.Show(
             message,
-            "Setup Awal Belum Selesai",
+            "Magang Log Portal",
             MessageBoxButtons.OK,
             MessageBoxIcon.Information);
         AppCloser = Close;
@@ -377,10 +377,17 @@ public class MainDashboardForm : Form
         StatusBanner.SetPipelineRunning(true);
         try
         {
-            var success = await _apiClient.TriggerPipelineAsync();
-            if (!success)
+            var result = await _apiClient.DraftEntryAsync();
+            if (result == null)
             {
                 StatusBanner.UpdateOffline();
+            }
+            else if (!result.Success)
+            {
+                var detail = string.IsNullOrWhiteSpace(result.ErrorMessage)
+                    ? "Gagal memperbarui draf. Pastikan Antigravity CLI (agy) aktif dan sudah login."
+                    : result.ErrorMessage;
+                NoticeShower?.Invoke(detail);
             }
         }
         catch (Exception)
