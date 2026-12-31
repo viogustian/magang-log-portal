@@ -13,3 +13,7 @@ Canonical triage roles mapped to local issue statuses. See `docs/agents/triage-l
 ### Domain docs
 
 Single-context repo using `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.
+
+### UI design direction
+
+For any UI work, read `DESIGN.md` for visual direction and `.agents/skills/antislop/SKILL.md` as the quality filter.

@@ -369,3 +369,33 @@ def test_multistage_validator_class_interface() -> None:
 
     assert report.is_valid is True
     assert report.grounding_score == 1.0
+
+
+def test_validator_rejects_no_activity_refusal_when_strong_evidence_exists() -> None:
+    """Draf yang mengklaim tidak ada data aktivitas padahal ada bukti strong harus gagal validasi."""
+    evidence = [_make_evidence("ev1", title="feat: implement audit report filters")]
+    draft = LogEntryDraft(
+        work_date=date(2026, 11, 11),
+        kehadiran="Hadir",
+        aktivitas=(
+            "Tidak ada data aktivitas yang ditemukan dalam bukti pendukung yang disediakan. "
+            "Silakan berikan bukti aktivitas harian seperti ringkasan tugas atau riwayat komit."
+        ),
+        pembelajaran=(
+            "Tidak ada informasi mengenai pembelajaran teknis atau konsep baru yang ditemukan "
+            "dalam bukti pendukung selama pelaksanaan pekerjaan harian."
+        ),
+        kendala=(
+            "Tidak terdapat catatan kendala teknis atau hambatan pekerjaan dalam bukti yang "
+            "disediakan apabila terdapat hambatan teknis silakan tambahkan."
+        ),
+        evidence_refs={"aktivitas": [], "pembelajaran": [], "kendala": []},
+        needs_input=["aktivitas", "kendala", "pembelajaran"],
+        prompt_version="v1",
+        model="gemini-3.5-flash",
+    )
+
+    report = validate(draft, evidence)
+
+    assert report.is_valid is False
+    assert any("aktivitas" in err.lower() for err in report.errors)

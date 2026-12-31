@@ -458,25 +458,14 @@ def cmd_run(args: argparse.Namespace) -> int:
             self.store = store
 
         def collect(self, target_date: date) -> list[EvidenceItem]:
-            from .collectors.factory import collect_and_sanitize_evidence
-            from .models import EvidenceItem
+            from .collectors.factory import collect_and_persist_evidence
 
-            sanitized = collect_and_sanitize_evidence(target_date, self.config, self.store)
-            items: list[EvidenceItem] = []
-            for e in sanitized:
-                items.append(
-                    EvidenceItem(
-                        id=e.id,
-                        work_date=target_date,
-                        source=e.source,
-                        kind=e.kind,
-                        ts=e.ts,
-                        title=e.title,
-                        detail=e.detail,
-                        strength=e.strength,
-                    )
-                )
-            return items
+            return collect_and_persist_evidence(
+                target_date,
+                self.config,
+                self.store,
+                persist=False,
+            )
 
     coordinator = PipelineCoordinator(
         store=store,

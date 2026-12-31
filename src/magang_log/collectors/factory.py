@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import logging
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
+from ..models import EvidenceItem
 from ..settings import AppConfig, find_repo_root
 from ..store import LedgerStore
 from .app import AppActivityCollector
@@ -83,3 +84,49 @@ def collect_and_sanitize_evidence(
 
     privacy_cfg = PrivacyConfig(repo_roots=repo_roots)
     return sanitize_evidence(raw_evidence, rules=privacy_cfg)
+
+
+def _ts_sort_key(item: EvidenceItem) -> str:
+    ts = item.ts
+    if isinstance(ts, (datetime, date)):
+        return ts.isoformat()
+    return str(ts or "")
+
+
+def collect_and_persist_evidence(
+    target_date: date,
+    config: AppConfig,
+    store: LedgerStore,
+    *,
+    persist: bool = True,
+) -> list[EvidenceItem]:
+    """Collect, sanitize, optionally persist, and merge daily evidence items for ``target_date``."""
+    try:
+        sanitized = collect_and_sanitize_evidence(target_date, config, store)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Gagal mengumpulkan bukti aktivitas untuk %s: %s", target_date, exc)
+        sanitized = []
+
+    fresh_items = [
+        EvidenceItem(
+            id=e.id,
+            work_date=target_date,
+            source=e.source,
+            kind=e.kind,
+            ts=e.ts,
+            title=e.title,
+            detail=e.detail,
+            strength=e.strength,
+        )
+        for e in sanitized
+    ]
+
+    if persist and fresh_items:
+        store.save_evidence(fresh_items)
+
+    stored_items = store.get_evidence_for_date(target_date)
+    merged_by_id: dict[str, EvidenceItem] = {item.id: item for item in stored_items}
+    for item in fresh_items:
+        merged_by_id[item.id] = item
+
+    return sorted(merged_by_id.values(), key=_ts_sort_key)

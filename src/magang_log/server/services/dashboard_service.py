@@ -8,7 +8,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from ...collectors.factory import collect_and_sanitize_evidence
+from ...collectors.factory import collect_and_persist_evidence, collect_and_sanitize_evidence
 from ...gates import GateDecision, PreflightGate
 from ...models import NoteRecord, RunRecord, Status
 from ...settings import AppConfig, load_config
@@ -223,11 +223,18 @@ def get_today_evidence(
     cfg = config or load_config()
     st = store or LedgerStore()
 
-    evidence_items = collect_and_sanitize_evidence(d, cfg, st)
+    evidence_items = collect_and_persist_evidence(d, cfg, st, persist=True)
 
     results: list[dict[str, Any]] = []
     for ev in evidence_items:
-        ts_iso = ev.ts.isoformat() if ev.ts else datetime.now(timezone.utc).isoformat()
+        if isinstance(ev.ts, datetime):
+            ts_iso = ev.ts.isoformat()
+        elif isinstance(ev.ts, date):
+            ts_iso = ev.ts.isoformat()
+        elif ev.ts:
+            ts_iso = str(ev.ts)
+        else:
+            ts_iso = datetime.now(timezone.utc).isoformat()
         results.append(
             {
                 "id": ev.id,

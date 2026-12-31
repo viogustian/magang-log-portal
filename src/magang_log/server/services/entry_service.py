@@ -11,6 +11,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from ...collectors.factory import collect_and_persist_evidence
 from ...drafter.client import FakeModelClient, GeminiModelClient, ModelClient
 from ...drafter.engine import EvidenceDrafter
 from ...drafter.models import LogEntryDraft
@@ -233,6 +234,24 @@ def edit_entry(
     }
 
 
+def _candidate_recovery_models(
+    models_info: dict[str, Any],
+    current_model: str,
+) -> list[str]:
+    """Select fallback Gemini Flash models prioritized by stability."""
+    raw_ids = [
+        str(m["id"]).strip()
+        for m in models_info.get("models", [])
+        if m.get("id") and str(m["id"]).strip() != current_model
+    ]
+    non_omni = [mid for mid in raw_ids if "omni" not in mid.lower()]
+    candidates = non_omni or raw_ids
+    return sorted(
+        candidates,
+        key=lambda mid: ("preview" in mid.lower(), "lite" in mid.lower()),
+    )
+
+
 def regenerate_draft(
     target_date: date | None = None,
     store: LedgerStore | None = None,
@@ -244,7 +263,7 @@ def regenerate_draft(
     cfg = config or load_config()
     d = target_date or date.today()
 
-    evidence_items = st.get_evidence_for_date(d)
+    evidence_items = collect_and_persist_evidence(d, cfg, st, persist=True)
     notes = st.get_notes_for_date(d)
 
     model_name = (
@@ -253,9 +272,8 @@ def regenerate_draft(
     if model_name in ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"):
         model_name = "gemini-3.5-flash"
 
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
     client = drafter_client
-    if client is None:
-        key = os.environ.get("GEMINI_API_KEY", "").strip()
     default_draft = LogEntryDraft(
         work_date=d,
         kehadiran="Hadir",
@@ -282,7 +300,11 @@ def regenerate_draft(
         else:
             client = FakeModelClient(response=default_draft)
 
-    drafter = EvidenceDrafter(model_client=client)
+    raw_model = getattr(client, "model", None)
+    effective_model = (
+        raw_model.strip() if isinstance(raw_model, str) and raw_model.strip() else model_name
+    )
+    drafter = EvidenceDrafter(model_client=client, model_name=effective_model)
     stage = DraftingStage(drafter=drafter)
     try:
         result = stage.draft_and_validate(target_date=d, evidence=evidence_items, notes=notes)
@@ -293,35 +315,45 @@ def regenerate_draft(
         )
         recovered = False
         exc_str = str(exc)
-        if key and any(m in exc_str for m in ("is no longer available", "404", "NOT_FOUND")):
+        is_retired_error = any(
+            m in exc_str for m in ("is no longer available", "404", "NOT_FOUND")
+        )
+        is_transient_error = any(
+            m in exc_str
+            for m in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "high demand", "overloaded")
+        )
+        if drafter_client is None and key and (is_retired_error or is_transient_error):
             try:
                 from .setup_service import fetch_available_gemini_models, save_app_configuration
 
                 models_info = fetch_available_gemini_models(api_key=key)
-                for candidate in models_info.get("models", []):
-                    c_id = candidate["id"]
-                    if c_id != model_name:
-                        logger.info("Attempting auto-heal draft with active Gemini model: %s", c_id)
-                        try:
-                            retry_client = GeminiModelClient(api_key=key, model=c_id)
-                            retry_stage = DraftingStage(drafter=EvidenceDrafter(model_client=retry_client))
-                            result = retry_stage.draft_and_validate(
-                                target_date=d, evidence=evidence_items, notes=notes
-                            )
-                            recovered = True
+                for c_id in _candidate_recovery_models(models_info, model_name):
+                    logger.info("Attempting auto-heal draft with active Gemini model: %s", c_id)
+                    try:
+                        retry_client = GeminiModelClient(api_key=key, model=c_id)
+                        retry_stage = DraftingStage(
+                            drafter=EvidenceDrafter(model_client=retry_client, model_name=c_id)
+                        )
+                        result = retry_stage.draft_and_validate(
+                            target_date=d, evidence=evidence_items, notes=notes
+                        )
+                        recovered = True
+                        if is_retired_error:
                             try:
                                 cfg.llm.model = c_id
                                 save_app_configuration(cfg)
                                 logger.info("Auto-upgraded active config.yaml model to: %s", c_id)
                             except Exception as save_err:  # noqa: BLE001
                                 logger.warning("Could not persist auto-upgraded model: %s", save_err)
-                            break
-                        except Exception as retry_err:  # noqa: BLE001
-                            logger.warning("Recovery candidate %s failed: %s", c_id, retry_err)
+                        break
+                    except Exception as retry_err:  # noqa: BLE001
+                        logger.warning("Recovery candidate %s failed: %s", c_id, retry_err)
             except Exception as autoheal_err:  # noqa: BLE001
                 logger.warning("Dynamic model auto-heal failed: %s", autoheal_err)
 
         if not recovered:
+            if drafter_client is not None or key:
+                raise
             fallback_stage = DraftingStage(
                 drafter=EvidenceDrafter(model_client=FakeModelClient(response=default_draft))
             )

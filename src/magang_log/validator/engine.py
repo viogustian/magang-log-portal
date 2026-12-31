@@ -16,6 +16,7 @@ from magang_log.validator.rules import (
     compute_repetition_ratio,
     detect_canned_fillers,
     detect_format_violations,
+    detect_no_evidence_refusal,
 )
 
 
@@ -92,7 +93,20 @@ class MultiStageValidator:
                         f"Field '{field_name}' terdeteksi pengulangan kalimat/n-gram berlebihan (rasio {rep_ratio:.2f} > 0.3)."
                     )
 
-        # 5. Perhitungan skor keterhubungan bukti (Grounding Score)
+        # 5. Tolak draf yang mengklaim ketiadaan aktivitas ketika bukti strong tersedia
+        has_strong_evidence = bool(evidence) and any(
+            (item.get("strength") if isinstance(item, dict) else getattr(item, "strength", ""))
+            == "strong"
+            for item in evidence
+        )
+        if has_strong_evidence:
+            needs_input = getattr(draft, "needs_input", []) or []
+            if "aktivitas" in needs_input or detect_no_evidence_refusal(draft.aktivitas):
+                errors.append(
+                    "Field 'aktivitas' menyatakan ketiadaan data aktivitas padahal tersedia bukti aktivitas kuat ('strong')."
+                )
+
+        # 6. Perhitungan skor keterhubungan bukti (Grounding Score)
         grounding_score, grounding_warnings = compute_grounding_score(
             aktivitas=draft.aktivitas,
             evidence_refs=draft.evidence_refs,
