@@ -243,3 +243,55 @@ def test_scanner_collect_protocol(tmp_path: Path) -> None:
 
     assert len(evidence) == 1
     assert evidence[0].title == "Power BI Desktop - Dashboard.pbix"
+
+
+def test_scanner_detects_extensionless_windows_recent_shortcuts(tmp_path: Path) -> None:
+    """Windows 10/11 Recent shortcuts omit target extensions (e.g. Book1.lnk -> Book1.xlsx)."""
+    office_profile = WorkProfile(
+        profile_name="Office / Admin",
+        natural_description="Administrasi perkantoran",
+        applications=[
+            ApplicationConfig(
+                name="Microsoft Word",
+                process_names=["WINWORD.EXE"],
+                file_extensions=[".docx", ".doc"],
+            ),
+            ApplicationConfig(
+                name="Microsoft Excel",
+                process_names=["EXCEL.EXE"],
+                file_extensions=[".xlsx", ".xls"],
+            ),
+        ],
+    )
+    target_date = date(2026, 12, 31)
+    dt = datetime(2026, 12, 31, 4, 45, 0, tzinfo=timezone.utc)
+
+    # Real Windows 10/11 style: extension omitted from .lnk filename
+    (tmp_path / "Asasadasd sdasd a.lnk").write_bytes(
+        create_synthetic_lnk(r"C:\Users\intern\Downloads\Asasadasd sdasd a.docx", write_time=dt)
+    )
+    (tmp_path / "Book1.lnk").write_bytes(
+        create_synthetic_lnk(r"C:\Users\intern\Downloads\Book1.xlsx", write_time=dt)
+    )
+    # Dotted version/tag stems without explicit target extension
+    (tmp_path / "Laporan v1.2.lnk").write_bytes(
+        create_synthetic_lnk(r"C:\Users\intern\Documents\Laporan v1.2.docx", write_time=dt)
+    )
+    (tmp_path / "Laporan.final.lnk").write_bytes(
+        create_synthetic_lnk(r"C:\Users\intern\Documents\Laporan.final.docx", write_time=dt)
+    )
+    # Unmonitored extensionless shortcut (must STILL be excluded via target_ext gate)
+    (tmp_path / "RandomDoc.lnk").write_bytes(
+        create_synthetic_lnk(r"C:\Users\intern\Downloads\RandomDoc.pdf", write_time=dt)
+    )
+
+    scanner = RecentItemsScanner(recent_dir=tmp_path, work_profile=office_profile)
+    evidence = scanner.scan(target_date)
+
+    titles = {ev.title for ev in evidence}
+    assert titles == {
+        "Microsoft Word - Asasadasd sdasd a.docx",
+        "Microsoft Excel - Book1.xlsx",
+        "Microsoft Word - Laporan v1.2.docx",
+        "Microsoft Word - Laporan.final.docx",
+    }
