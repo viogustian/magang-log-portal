@@ -55,6 +55,20 @@ export interface ApproveEntryResponse {
   error_message: string | null;
 }
 
+export type NoteCategory = "aktivitas" | "pembelajaran" | "kendala";
+
+export interface CreateNotePayload {
+  work_date: string;
+  category: NoteCategory;
+  note: string;
+}
+
+export interface CreateNoteResponse {
+  success: boolean;
+  note_id: string;
+  created_at: string;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly detail: string;
@@ -171,5 +185,14 @@ export async function approveEntry(
       ...(workDate ? { work_date: workDate } : {}),
       dry_run: dryRun,
     }),
+  });
+}
+
+export async function createReflectionNote(
+  payload: CreateNotePayload,
+): Promise<CreateNoteResponse> {
+  return requestJson<CreateNoteResponse>("/api/notes", {
+    method: "POST",
+    body: JSON.stringify(payload),
   });
 }
