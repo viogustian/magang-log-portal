@@ -3,27 +3,6 @@ using System.Text.Json.Serialization;
 namespace MagangLog.Desktop.Models;
 
 /// <summary>
-/// Request payload for testing Gemini API Key.
-/// </summary>
-public class TestGeminiRequest
-{
-    [JsonPropertyName("api_key")]
-    public string ApiKey { get; set; } = string.Empty;
-}
-
-/// <summary>
-/// Response payload from testing Gemini API Key.
-/// </summary>
-public class TestGeminiResponse
-{
-    [JsonPropertyName("valid")]
-    public bool Valid { get; set; }
-
-    [JsonPropertyName("model")]
-    public string Model { get; set; } = string.Empty;
-}
-
-/// <summary>
 /// Response model for MagangHub portal authentication status.
 /// </summary>
 public class PortalAuthStatusResponse
@@ -75,36 +54,6 @@ public class OpenLoginResponse
 
     [JsonIgnore]
     public bool AlreadyInProgress { get; set; }
-}
-
-/// <summary>
-/// Individual model option returned from Google AI Studio.
-/// </summary>
-public class GeminiModelItem
-{
-    [JsonPropertyName("id")]
-    public string Id { get; set; } = string.Empty;
-
-    [JsonPropertyName("display_name")]
-    public string DisplayName { get; set; } = string.Empty;
-
-    [JsonPropertyName("is_recommended")]
-    public bool IsRecommended { get; set; } = false;
-}
-
-/// <summary>
-/// Response model for available live Gemini models.
-/// </summary>
-public class GeminiModelsResponse
-{
-    [JsonPropertyName("models")]
-    public List<GeminiModelItem> Models { get; set; } = new();
-
-    [JsonPropertyName("active_model")]
-    public string ActiveModel { get; set; } = "gemini-3.5-flash";
-
-    [JsonPropertyName("source")]
-    public string Source { get; set; } = string.Empty;
 }
 
 /// <summary>

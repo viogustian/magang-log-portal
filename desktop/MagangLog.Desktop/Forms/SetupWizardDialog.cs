@@ -575,8 +575,7 @@ public class SetupWizardDialog : Form
                     {
                         Provider = "agy",
                         Model = State.AgyModel ?? string.Empty,
-                        TimeoutSeconds = 120,
-                        ApiKey = null
+                        TimeoutSeconds = 120
                     }
                 };
 

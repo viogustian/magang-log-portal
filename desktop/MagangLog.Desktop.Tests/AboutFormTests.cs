@@ -36,20 +36,26 @@ public class AboutFormTests
         {
             using var form = new AboutForm();
 
-            Assert.Equal("Tentang Pengembang & Arsitektur Sistem", form.Text);
+            Assert.Equal("Tentang Pengembang dan Arsitektur Sistem", form.Text);
             Assert.Contains("MagangLog Portal", form.AppTitleLabel.Text);
-            Assert.Contains("v2.0.0", form.VersionLabel.Text);
+            Assert.Equal("v2.0.0", form.VersionLabel.Text);
+            Assert.DoesNotContain("Build 2026.11", form.VersionLabel.Text);
+            Assert.Same(form.CloseButton, form.CancelButton);
+            Assert.DoesNotContain("\u2014", form.AppTitleLabel.Text);
 
             Assert.Contains("VIO GUSTIAN NUR ALAMSYAH", form.DeveloperNameLabel.Text);
             Assert.Contains("Lead Developer & Creator", form.DeveloperRoleLabel.Text);
             Assert.Contains("@viogustian", form.DeveloperGitHubLabel.Text);
 
-            // Architecture details
+            // Architecture details reflect Antigravity CLI (agy) without unverified claims
             Assert.Contains(".NET 8", form.ArchitectureSpecsText);
             Assert.Contains("FastAPI", form.ArchitectureSpecsText);
-            Assert.Contains("Gemini", form.ArchitectureSpecsText);
+            Assert.Contains("Antigravity CLI (agy)", form.ArchitectureSpecsText);
             Assert.Contains("Playwright", form.ArchitectureSpecsText);
             Assert.Contains("SQLite", form.ArchitectureSpecsText);
+            Assert.DoesNotContain("Gemini", form.ArchitectureSpecsText);
+            Assert.DoesNotContain("MIT License", form.ArchitectureSpecsText);
+            Assert.DoesNotContain("\u2014", form.ArchitectureSpecsText);
         });
     }
 

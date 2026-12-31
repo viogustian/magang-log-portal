@@ -51,12 +51,14 @@ public class DayDetailFormTests
             using var form = new DayDetailForm("2026-10-21", entry);
 
             Assert.Contains("2026-10-21", form.DateLabel.Text);
-            Assert.Contains("TERKIRIM", form.StatusBadgeLabel.Text);
+            Assert.Equal("TERKIRIM", form.StatusBadgeLabel.Text);
             Assert.Equal("Hadir", form.KehadiranLabel.Text);
             Assert.Equal(entry.Aktivitas, form.AktivitasTextBox.Text);
             Assert.Equal(entry.Pembelajaran, form.PembelajaranTextBox.Text);
             Assert.Equal(entry.Kendala, form.KendalaTextBox.Text);
             Assert.NotNull(form.CloseButton);
+            Assert.Same(form.CloseButton, form.CancelButton);
+            Assert.DoesNotContain("\u2014", form.Text);
         });
     }
 
@@ -68,7 +70,7 @@ public class DayDetailFormTests
             using var form = new DayDetailForm("2026-10-22", null);
 
             Assert.Contains("2026-10-22", form.DateLabel.Text);
-            Assert.Contains("KOSONG", form.StatusBadgeLabel.Text);
+            Assert.Equal("KOSONG", form.StatusBadgeLabel.Text);
             Assert.Contains("Tidak ada draf atau catatan", form.AktivitasTextBox.Text);
         });
     }

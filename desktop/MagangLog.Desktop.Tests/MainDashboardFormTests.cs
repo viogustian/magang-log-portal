@@ -675,7 +675,7 @@ public class MainDashboardFormTests
             form.LaunchAbout();
 
             Assert.NotNull(capturedDialog);
-            Assert.Equal("Tentang Pengembang & Arsitektur Sistem", capturedDialog.Text);
+            Assert.Equal("Tentang Pengembang dan Arsitektur Sistem", capturedDialog.Text);
             Assert.Contains("VIO GUSTIAN NUR ALAMSYAH", capturedDialog.DeveloperNameLabel.Text);
             Assert.Contains("v2.0.0", capturedDialog.VersionLabel.Text);
         });
