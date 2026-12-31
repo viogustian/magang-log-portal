@@ -17,6 +17,15 @@ CANNED_FILLER_PHRASES: tuple[str, ...] = (
     "tanpa kendala teknis maupun non teknis",
 )
 
+NO_EVIDENCE_REFUSAL_PHRASES: tuple[str, ...] = (
+    "tidak ada data aktivitas",
+    "tidak ada aktivitas yang ditemukan",
+    "tidak terdapat data aktivitas",
+    "tidak ditemukan data aktivitas",
+    "tidak ditemukan bukti aktivitas",
+    "tidak ada bukti pendukung",
+)
+
 # Regex sanitasi teks format
 RE_CODE_BLOCK = re.compile(r"```")
 RE_BACKTICK = re.compile(r"`")
@@ -95,6 +104,13 @@ def detect_canned_fillers(text: str, field_name: str) -> tuple[list[str], list[s
             errors.append(f"Field '{field_name}' mengandung frasa filler terlarang: '{phrase}'.")
 
     return detected, errors
+
+
+def detect_no_evidence_refusal(text: str) -> bool:
+    """Mendeteksi klaim ketiadaan bukti aktivitas ketika sebenarnya bukti tersedia."""
+    norm_text = re.sub(r"[.,;:!?]", " ", text.lower())
+    norm_text = " ".join(norm_text.split())
+    return any(phrase in norm_text for phrase in NO_EVIDENCE_REFUSAL_PHRASES)
 
 
 def split_sentences(text: str) -> list[str]:
