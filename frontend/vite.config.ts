@@ -15,7 +15,8 @@ export default defineConfig({
     emptyOutDir: true,
   },
   test: {
-    environment: "node",
+    environment: "jsdom",
+    setupFiles: ["./tests/setup.ts"],
     include: ["tests/**/*.test.{ts,tsx}"],
   },
 });
